@@ -11,6 +11,8 @@ Give your agent a link to this repository. It should start with [AGENTS.md](AGEN
 | [profiles/](profiles/) | Measured results per platform build / client |
 | [docs/reference.md](docs/reference.md) | Engineering background and sources |
 | [docs/scenarios.md](docs/scenarios.md) | Mock 1C host scenario format |
+| [docs/probe.md](docs/probe.md) | Measuring a real 1C client with the probe |
+| [probe/](probe/) | Probe page and 1C form module |
 | [skills/1c-html/SKILL.md](skills/1c-html/SKILL.md) | Claude Code skill wrapper |
 | [src/](src/) | `onec-html` CLI, linter and emulator |
 | [fixtures/](fixtures/) | Test pages |
@@ -44,6 +46,17 @@ node dist/cli.js run fixtures/host/bridge.html --scenario fixtures/host/bridge.s
 With `--scenario`, a mock 1C host fires `ДокументСформирован`, turns `data-action` anchor clicks into `OnClick`, and plays user steps and BSL-like reactions: page-function calls, DOM writes and document replacement. It records an ordered trace. See [docs/scenarios.md](docs/scenarios.md).
 
 `run` loads the page in Playwright WebKit with the profile's viewport and simulations, blocks requests to other hosts, and reports document mode, uncaught errors, console output, horizontal overflow, simulation events and the lint summary. Results are **simulated**: Playwright WebKit is a modern engine, not 1C's V8WebKit.
+
+## Probe (measuring real 1C)
+
+```
+node dist/cli.js probe build                 # needs 1C:Enterprise installed (training edition works)
+node dist/cli.js probe run                   # automatic checks in the thin client
+node dist/cli.js probe run --manual          # plus click tests you perform
+node dist/cli.js probe import build/probe/report-auto.json build/probe/report-manual.json
+```
+
+This writes measured profiles to `profiles/`. The default profile, `win-x86-8.3.27.1508-thin`, was produced this way. See [docs/probe.md](docs/probe.md).
 
 ## Development
 

@@ -4,6 +4,7 @@ import { loadCatalog, statusOf, type Catalog, type Feature, type Profile, type S
 import { analyzeCss, cssDetectors } from "./css.js";
 import { analyzeHtml, type HtmlDetectors } from "./html.js";
 import { analyzeJs, jsDetectors } from "./js.js";
+import { DEFAULT_PLACEHOLDER, fillPlaceholders } from "./placeholders.js";
 import type { Diagnostic, DetectorEntry, Guard, Occurrence, Severity, Sink } from "./types.js";
 
 export type { Diagnostic, Occurrence, Severity } from "./types.js";
@@ -45,6 +46,8 @@ export interface FileInfo {
   documentMode?: string;
   doctype?: string;
   linked?: string[];
+  /** Template placeholders read as 0 for analysis. */
+  placeholders?: { count: number; names: string[] };
 }
 
 export interface LintReport {
@@ -65,17 +68,17 @@ const SEVERITY_RANK: Record<Severity, number> = { error: 2, warning: 1, info: 0 
  * - fail / blocked-by-host → error; degraded / not-tested → warning;
  * - not-tested but documented by 1C → info (verify in a real client);
  * - js-syntax that isn't pass → error (a parse error kills the whole script, it can't be guarded);
- * - guarded uses drop one level. For features whose access itself throws (profile simulate.throw),
- *   only try { } counts as a guard: a typeof/if check would still throw.
+ * - a guarded use (inside try { } or a feature check such as `else if (window.attachEvent)`) is info:
+ *   when the feature is missing that path just doesn't run. For features whose access itself throws
+ *   (profile simulate.throw), only try { } counts: a typeof/if check would still throw.
  */
 export function severityOf(feature: Feature, status: Status, guard: Guard, throws: boolean): Severity | undefined {
   if (status === "pass") return undefined;
   if (feature.area === "js-syntax") return "error";
   if (status === "not-tested" && feature.documented) return "info";
-  let sev: Severity = status === "fail" || status === "blocked-by-host" ? "error" : "warning";
   const effective = throws && guard === "check" ? undefined : guard;
-  if (effective) sev = sev === "error" ? "warning" : "info";
-  return sev;
+  if (effective) return "info";
+  return status === "fail" || status === "blocked-by-host" ? "error" : "warning";
 }
 
 function messageFor(feature: Feature, status: Status, guardedAll: boolean): string {
@@ -96,9 +99,13 @@ export class Linter {
   private readonly features = new Map<string, Feature>();
   private readonly detectors: HtmlDetectors;
 
-  constructor(profile: Profile, catalog: Catalog = loadCatalog()) {
+  /** Template placeholder pattern, or false to analyse the text as is. */
+  readonly placeholders: RegExp | false;
+
+  constructor(profile: Profile, catalog: Catalog = loadCatalog(), options: { placeholders?: RegExp | false } = {}) {
     this.catalog = catalog;
     this.profile = profile;
+    this.placeholders = options.placeholders ?? DEFAULT_PLACEHOLDER;
     const entries: DetectorEntry[] = [];
     for (const feature of catalog.features) {
       this.features.set(feature.id, feature);
@@ -123,15 +130,27 @@ export class Linter {
     for (const input of inputs) {
       const kind = input.kind ?? kindOf(input.file);
       const base = { file: input.file, line: 1, column: 1 };
+      const filled = fillPlaceholders(input.text, this.placeholders);
+      const text = filled.text;
+      const placeholders = filled.count ? { placeholders: { count: filled.count, names: filled.names } } : {};
+      if (filled.count)
+        diagnostics.push({
+          id: "lint.templatePlaceholders",
+          severity: "info",
+          message: `${filled.count} template placeholder(s) (${filled.names.slice(0, 8).join(", ")}${filled.names.length > 8 ? ", …" : ""}) were read as 0 for analysis.`,
+          file: input.file,
+          line: 1,
+          column: 1,
+        });
       if (kind === "html") {
-        const r = analyzeHtml(input.text, input.file, this.detectors, sink);
-        files.push({ file: input.file, kind, documentMode: r.documentMode, doctype: r.doctype, linked: r.linked });
+        const r = analyzeHtml(text, input.file, this.detectors, sink);
+        files.push({ file: input.file, kind, documentMode: r.documentMode, doctype: r.doctype, linked: r.linked, ...placeholders });
       } else if (kind === "css") {
-        analyzeCss(input.text, base, this.detectors.css, sink);
-        files.push({ file: input.file, kind });
+        analyzeCss(text, base, this.detectors.css, sink);
+        files.push({ file: input.file, kind, ...placeholders });
       } else {
-        analyzeJs(input.text, base, this.detectors.js, sink, { module: /\.mjs$/i.test(input.file) });
-        files.push({ file: input.file, kind });
+        analyzeJs(text, base, this.detectors.js, sink, { module: /\.mjs$/i.test(input.file) });
+        files.push({ file: input.file, kind, ...placeholders });
       }
     }
 

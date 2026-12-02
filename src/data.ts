@@ -32,18 +32,35 @@ export interface FeatureResult {
   evidence?: string;
   scope?: string;
   simulate?: Record<string, unknown>;
+  details?: Record<string, unknown>;
+}
+
+/** Measured behaviour of the host around the field (see profiles/schema.json). */
+export interface HostBehaviour {
+  documentComplete?: "load" | "domcontentloaded" | "none";
+  documentCompleteTimeline?: string;
+  replace?: "navigate" | "document-write";
+  windowNamePersists?: boolean;
+  defaultDoctype?: string;
+  onClickWithoutAnchor?: boolean;
+  onClickEventData?: string[];
+  hrefForm?: string;
+  /** What a click on <a href="#x"> does when ПриНажатии leaves СтандартнаяОбработка = Истина. */
+  unhandledLinkNavigation?: "replaces-document" | "in-page";
+  location?: string;
 }
 
 export interface Profile {
   id: string;
   title: string;
   catalogVersion?: number;
-  target: Record<string, unknown> & { viewport?: { width: number; height: number } };
+  target: Record<string, unknown> & { viewport?: { width: number; height: number; devicePixelRatio?: number } };
   provenance: { kind: string; date?: string; notes?: string };
   features: Record<string, FeatureResult>;
+  host?: HostBehaviour;
 }
 
-export const DEFAULT_PROFILE = "win-x64-8.3.25.1286-baseline";
+export const DEFAULT_PROFILE = "win-x86-8.3.27.1508-thin";
 
 /** Directory containing catalog/ and profiles/ (works from src/ and dist/). */
 export const packageRoot: string = (() => {

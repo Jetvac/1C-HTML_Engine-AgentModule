@@ -4,6 +4,7 @@ import { basename, dirname, resolve } from "node:path";
 import type { Browser, ConsoleMessage, Route } from "playwright";
 import type { Profile } from "../data.js";
 import { Linter, type LintReport } from "../lint/index.js";
+import { fillPlaceholders } from "../lint/placeholders.js";
 import { MockHost } from "./host.js";
 import type { Scenario } from "./scenario.js";
 import { serveDirectory, type StaticServer } from "./server.js";
@@ -90,6 +91,9 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
   const engine: Engine = options.engine ?? "webkit";
   const settleMs = options.settleMs ?? 250;
   if (mode !== "url" && options.html === undefined) throw new Error(`Mode ${mode} needs HTML input`);
+  // Template placeholders ({{NAME}}) are filled with 0 so the page parses, as in the linter.
+  const filled = options.html !== undefined ? fillPlaceholders(options.html) : undefined;
+  const pageHtml = filled?.text;
   if (mode === "url" && !options.url) throw new Error("Mode url needs a URL");
 
   const viewport = profile.target.viewport ?? { width: 641, height: 759 };
@@ -107,7 +111,7 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
     if (mode === "template") {
       const file = options.file && !options.file.startsWith("<") ? resolve(options.file) : resolve("page.html");
       templatePath = `/${basename(file)}`;
-      server = await serveDirectory(dirname(file), { [templatePath]: options.html! });
+      server = await serveDirectory(dirname(file), { [templatePath]: pageHtml! });
       allowedOrigin = server.origin;
     } else if (mode === "url") {
       allowedOrigin = new URL(options.url!).origin;
@@ -142,7 +146,7 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
     const host = await MockHost.attach({ context, page, profile, scenario: options.scenario, mode, server, templatePath, url: options.url, started });
     // generated: data: URL (opaque origin, relative assets don't resolve, like a BSL-built string).
     // template: served from 127.0.0.1 so relative assets load. url: navigate to the URL.
-    await host.load(options.html);
+    await host.load(pageHtml);
     await host.idle();
     const loadMs = Date.now() - started;
     if (options.scenario?.steps) await host.runSteps(options.scenario.steps);
@@ -191,6 +195,7 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
       if (e.type === "throw-on-access")
         issues.push({ id: "run.simulatedThrow", severity: "info", message: `Page accessed ${String(e.name)} (${String(e.featureId)}); the simulation threw like the target does.` });
     issues.push(...host.issues);
+    if (filled?.count) issues.push({ id: "run.templatePlaceholders", severity: "info", message: `${filled.count} template placeholder(s) (${filled.names.slice(0, 8).join(", ")}) were filled with 0 before loading.` });
     for (const id of plan.notSimulated)
       issues.push({ id: "run.notSimulated", severity: "info", message: `${id} is not working on the target but is not simulated here; the emulator is more permissive.` });
 

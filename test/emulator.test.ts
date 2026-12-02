@@ -6,7 +6,7 @@ import { loadProfile, packageRoot } from "../src/data.js";
 import { runPage, type RunOptions } from "../src/emulator/index.js";
 import { planSimulation } from "../src/emulator/simulation.js";
 
-const profile = loadProfile();
+const profile = loadProfile("win-x64-8.3.25.1286-baseline");
 const fixture = (name: string) => join(packageRoot, "fixtures", "run", name);
 const run = (html: string, extra: Partial<RunOptions> = {}) => runPage({ profile, html, settleMs: 0, ...extra });
 const logs = (r: Awaited<ReturnType<typeof runPage>>) => r.console.filter((c) => c.type === "log").map((c) => c.text);

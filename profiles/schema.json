@@ -54,8 +54,26 @@
           "status": { "enum": ["pass", "fail", "degraded", "not-tested", "blocked-by-host"] },
           "evidence": { "type": "string", "description": "Raw observation: message, measured values." },
           "scope": { "type": "string", "description": "What exactly was checked, when narrower than the feature title (e.g. 'presence only')." },
-          "simulate": { "type": "object", "description": "Emulator hints for this feature (e.g. {\"throw\": \"SecurityError\"})." }
+          "simulate": { "type": "object", "description": "Emulator hints for this feature (e.g. {\"throw\": \"SecurityError\"})." },
+          "details": { "type": "object", "description": "Structured measurements (e.g. value conversion tables)." }
         }
+      }
+    },
+    "host": {
+      "type": "object",
+      "description": "Measured behaviour of the 1C host around the field. The mock host uses these as defaults.",
+      "additionalProperties": false,
+      "properties": {
+        "documentComplete": { "enum": ["load", "domcontentloaded", "none"], "description": "Readiness point after which ДокументСформирован fired." },
+        "documentCompleteTimeline": { "type": "string" },
+        "replace": { "enum": ["navigate", "document-write"], "description": "Whether replacing the HTML gave a fresh window (navigate) or kept page globals (document-write)." },
+        "windowNamePersists": { "type": "boolean" },
+        "defaultDoctype": { "type": "string", "description": "Doctype the field gives HTML that has none." },
+        "onClickWithoutAnchor": { "type": "boolean", "description": "ПриНажатии fires for clicks outside any <a>, with Anchor undefined." },
+        "onClickEventData": { "type": "array", "items": { "type": "string" }, "description": "Keys of ДанныеСобытия in ПриНажатии." },
+        "hrefForm": { "type": "string", "description": "What ДанныеСобытия.Href looks like for href=\"#x\"." },
+        "location": { "type": "string", "description": "document.location / origin of a generated document." },
+        "unhandledLinkNavigation": { "enum": ["replaces-document", "in-page"], "description": "What a click on <a href=\"#x\"> does when ПриНажатии leaves СтандартнаяОбработка = Истина. replaces-document: the field navigates away and the page is lost." }
       }
     }
   }

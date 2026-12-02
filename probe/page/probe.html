@@ -1,0 +1,558 @@
+<html>
+<head>
+<meta charset="utf-8">
+<title>onec-html probe</title>
+<style>
+  body { font: 13px Arial, sans-serif; margin: 8px; }
+  h1 { font-size: 16px; margin: 0 0 6px 0; }
+  .steps li { margin: 3px 0; }
+  .probe-link { display: inline-block; padding: 2px 6px; border: 1px solid #888; margin: 2px; color: #00c; }
+  #probe-results { border-collapse: collapse; margin-top: 8px; }
+  #probe-results td { border: 1px solid #ccc; padding: 1px 4px; font-size: 11px; vertical-align: top; }
+  .st-pass { color: #070; } .st-fail { color: #b00; } .st-degraded { color: #a60; } .st-not-tested { color: #777; }
+  #probe-sandbox { position: absolute; left: -10000px; top: 0; width: 600px; }
+  #probe-report { width: 98%; height: 120px; font: 11px monospace; }
+</style>
+</head>
+<body>
+<h1>onec-html probe <span id="probe-variant"></span></h1>
+<div id="probe-status">Running automatic checks...</div>
+<ol class="steps">
+  <li>Click this link with the mouse: <a href="#probe-nav-plain" id="probe-click-plain" class="probe-link" data-action="probe-plain">plain link</a></li>
+  <li>Click the [icon] part of this link: <a href="#probe-nav-nested" id="probe-click-nested" class="probe-link" data-action="probe-nested"><span id="probe-click-nested-icon">[icon]</span> nested</a></li>
+  <li><b>Without the mouse:</b> press Tab until this link shows a focus outline, then press Enter: <a href="#probe-nav-keyboard" id="probe-click-keyboard" class="probe-link" data-action="probe-keyboard">keyboard link</a></li>
+  <li>Press this button: <button type="button" id="probe-run-scripted">Run scripted clicks</button>
+    <a href="#probe-nav-script" id="probe-click-script" data-action="probe-script" style="display:none">s</a>
+    <a href="#probe-nav-dispatch" id="probe-click-dispatch" data-action="probe-dispatch" style="display:none">d</a></li>
+  <li>Last, click this link. The host doesn't handle it, so 1C may navigate away and this page may disappear; that's expected: <a href="#probe-nav-unhandled" id="probe-click-unhandled" class="probe-link">unhandled link</a></li>
+  <li>Then press <b>Собрать отчет</b> (Collect report) on the 1C form.</li>
+</ol>
+<div id="probe-host-target">host-target</div>
+<input id="probe-host-input" type="text" value="initial">
+<ul id="probe-host-list"><li>one</li><li>two</li></ul>
+<div id="probe-host-scroll" style="height:30px; overflow:auto"><div style="height:200px">scroll</div></div>
+<table id="probe-results"><tbody id="probe-results-body"></tbody></table>
+<p>Report (fallback: copy this text if the form can't read it):</p>
+<textarea id="probe-report" readonly></textarea>
+<div id="probe-sandbox"></div>
+<div id="probe-tall" style="height:3000px; display:none"></div>
+<svg id="probe-svg" width="20" height="10"><rect id="probe-svg-rect" x="0" y="0" width="20" height="10" fill="#ccc"></rect></svg>
+<script type="module">window.__onecProbeModuleRan = true;</script>
+<script>
+(function () {
+  var PROBE_VERSION = "1";
+  var started = new Date().getTime();
+  var report = {
+    probeVersion: PROBE_VERSION,
+    kind: "page",
+    meta: {},
+    results: {},
+    timeline: [],
+    clicks: [],
+    hostMarks: [],
+    errors: [],
+    complete: false
+  };
+  var pendingAsync = 0;
+
+  function now() { return new Date().getTime() - started; }
+  function mark(name, extra) {
+    var e = { t: now(), name: name, readyState: document.readyState };
+    if (extra) { for (var k in extra) { if (extra.hasOwnProperty(k)) e[k] = extra[k]; } }
+    report.timeline.push(e);
+  }
+  function hasMark(name) {
+    for (var i = 0; i < report.timeline.length; i++) if (report.timeline[i].name === name) return true;
+    return false;
+  }
+  mark("inline-script-start");
+  document.addEventListener("DOMContentLoaded", function () { mark("DOMContentLoaded"); }, false);
+  window.addEventListener("load", function () { mark("load"); }, false);
+  window.onerror = function (msg, src, line, col) {
+    report.errors.push({ message: String(msg), line: line, column: col });
+  };
+
+  function set(id, status, evidence, scope) {
+    var r = { status: status };
+    if (evidence !== undefined && evidence !== null && evidence !== "") r.evidence = String(evidence).slice(0, 300);
+    if (scope) r.scope = scope;
+    report.results[id] = r;
+    render();
+  }
+  function test(id, fn, scope) {
+    try {
+      var out = fn();
+      if (out === true) set(id, "pass", null, scope);
+      else if (out === false) set(id, "fail", null, scope);
+      else if (out && out.status) set(id, out.status, out.evidence, out.scope || scope);
+      else set(id, "fail", "unexpected result: " + String(out), scope);
+    } catch (e) {
+      set(id, "fail", (e && e.name ? e.name + ": " : "") + (e && e.message ? e.message : String(e)), scope);
+    }
+  }
+  /** fn(done) must call done(status, evidence) within timeoutMs. */
+  function asyncTest(id, fn, timeoutMs, scope) {
+    var finished = false;
+    pendingAsync++;
+    function done(status, evidence) {
+      if (finished) return;
+      finished = true;
+      pendingAsync--;
+      set(id, status, evidence, scope);
+      maybeComplete();
+    }
+    setTimeout(function () { done("fail", "no result within " + timeoutMs + " ms"); }, timeoutMs);
+    try { fn(done); } catch (e) { done("fail", (e && e.name ? e.name + ": " : "") + (e && e.message ? e.message : String(e))); }
+  }
+  function maybeComplete() {
+    if (pendingAsync === 0 && report.syncDone) {
+      report.complete = true;
+      var st = document.getElementById("probe-status");
+      if (st) st.innerHTML = "Automatic checks done. Do the manual steps below, then press <b>Собрать отчет</b> on the form.";
+      render();
+    }
+  }
+
+  var sandbox = document.getElementById("probe-sandbox");
+  function box(css, html) {
+    var d = document.createElement("div");
+    d.style.cssText = css || "";
+    if (html) d.innerHTML = html;
+    sandbox.appendChild(d);
+    return d;
+  }
+  function rect(el) {
+    var r = el.getBoundingClientRect();
+    return { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), bottom: Math.round(r.bottom) };
+  }
+  function computed(el, prop) {
+    return window.getComputedStyle(el, null).getPropertyValue(prop);
+  }
+
+  // ---- metadata ---------------------------------------------------------------------------
+  var dt = document.doctype;
+  report.meta = {
+    userAgent: navigator.userAgent,
+    compatMode: document.compatMode,
+    doctype: dt ? "<!DOCTYPE " + dt.name + (dt.publicId ? " PUBLIC \"" + dt.publicId + "\"" : "") + ">" : "none",
+    documentMode: document.documentMode === undefined ? "undefined" : document.documentMode,
+    viewport: { width: window.innerWidth, height: window.innerHeight, devicePixelRatio: window.devicePixelRatio || 1 },
+    language: navigator.language || navigator.userLanguage || "unknown",
+    location: { protocol: location.protocol, origin: location.origin === undefined ? "undefined" : String(location.origin), href: String(location.href).slice(0, 120) },
+    scrollingElement: document.scrollingElement ? document.scrollingElement.tagName.toLowerCase() : null,
+    previousWindowName: String(window.name).slice(0, 60),
+    globalMarkerFromPreviousDocument: typeof window.__onecProbeMarker !== "undefined"
+  };
+  report.variant = document.compatMode === "CSS1Compat" ? "standards" : "quirks";
+  document.getElementById("probe-variant").appendChild(document.createTextNode("(" + report.variant + ", " + document.compatMode + ")"));
+
+  // ---- html -------------------------------------------------------------------------------
+  test("html.doctype.standards", function () {
+    var d = document.doctype;
+    var html5 = d && d.name.toLowerCase() === "html" && !d.publicId && !d.systemId;
+    if (!html5) return { status: "not-tested", evidence: "this variant has doctype " + report.meta.doctype + " (compatMode=" + document.compatMode + "); see the standards-variant report" };
+    return document.compatMode === "CSS1Compat" ? { status: "pass", evidence: "<!doctype html> gave CSS1Compat" } : { status: "fail", evidence: "<!doctype html> present, compatMode=" + document.compatMode };
+  });
+  test("html.input.date", function () {
+    var i = document.createElement("input");
+    i.setAttribute("type", "date");
+    sandbox.appendChild(i);
+    return i.type === "date" ? true : { status: "degraded", evidence: "type=date reports .type === '" + i.type + "'" };
+  });
+  test("html.input.number", function () {
+    var i = document.createElement("input");
+    i.setAttribute("type", "number");
+    return i.type === "number" ? { status: "pass", evidence: ".type === 'number'" } : { status: "degraded", evidence: ".type === '" + i.type + "'" };
+  }, "type recognition only");
+  test("html.attr.placeholder", function () { var i = document.createElement("input"); i.placeholder = "x"; return "placeholder" in i && i.getAttribute("placeholder") === "x"; });
+  test("html.attr.readonly", function () { var i = document.createElement("input"); i.readOnly = true; return i.getAttribute("readonly") !== null; });
+  test("html.attr.maxlength", function () { var i = document.createElement("input"); i.maxLength = 5; return i.getAttribute("maxlength") === "5"; });
+  test("html.select.disabled", function () {
+    var s = document.createElement("select");
+    s.disabled = true;
+    sandbox.appendChild(s);
+    return { status: s.disabled === true ? "pass" : "fail", evidence: "opacity=" + computed(s, "opacity") + ", -webkit-text-fill-color=" + computed(s, "-webkit-text-fill-color") };
+  });
+  test("html.element.dialog", function () { var d = document.createElement("dialog"); return typeof d.showModal === "function"; });
+  test("html.element.template", function () { return "content" in document.createElement("template"); });
+  test("html.element.details", function () { return "open" in document.createElement("details"); });
+
+  // ---- css --------------------------------------------------------------------------------
+  function twoChildren(containerCss, childCss) {
+    var c = box(containerCss, "<div style=\"" + childCss + "\">a</div><div style=\"" + childCss + "\">b</div>");
+    return { a: rect(c.children[0]), b: rect(c.children[1]) };
+  }
+  test("css.layout.flexbox", function () {
+    var r = twoChildren("display:flex;width:200px", "width:50px;height:10px");
+    return { status: r.b.left - r.a.left === 50 && r.a.top === r.b.top ? "pass" : "fail", evidence: "dx=" + (r.b.left - r.a.left) + " dy=" + (r.b.top - r.a.top) };
+  }, "basic layout probe");
+  test("css.layout.flexGap", function () {
+    var r = twoChildren("display:flex;gap:10px;width:200px", "width:50px;height:10px");
+    return { status: r.b.left - r.a.left === 60 ? "pass" : "fail", evidence: "dx=" + (r.b.left - r.a.left) + " (60 expected)" };
+  });
+  test("css.layout.grid", function () {
+    var r = twoChildren("display:grid;grid-template-columns:50px 50px", "height:10px");
+    return { status: r.b.left - r.a.left === 50 && r.a.top === r.b.top ? "pass" : "fail", evidence: "dx=" + (r.b.left - r.a.left) + " dy=" + (r.b.top - r.a.top) };
+  }, "basic layout probe");
+  test("css.layout.inlineBlock", function () {
+    var r = twoChildren("width:300px;font-size:0", "display:inline-block;width:50px;height:10px");
+    return { status: r.b.left - r.a.left === 50 && r.a.top === r.b.top ? "pass" : "fail", evidence: "dx=" + (r.b.left - r.a.left) };
+  }, "basic layout probe");
+  test("css.boxSizing", function () {
+    var d = box("box-sizing:border-box;width:100px;padding:10px;border:5px solid #000");
+    return { status: d.offsetWidth === 100 ? "pass" : "fail", evidence: "offsetWidth=" + d.offsetWidth };
+  });
+  test("css.borderRadius", function () {
+    var d = box("border-radius:5px;width:10px;height:10px");
+    var v = computed(d, "border-top-left-radius");
+    return { status: v === "5px" ? "pass" : "fail", evidence: "computed=" + v };
+  }, "computed value only; paint not verified");
+  test("css.table.cellDisplayBlock", function () {
+    var c = box("width:300px", "<table><tbody><tr><td id=\"probe-td1\">one</td><td id=\"probe-td2\">two</td></tr></tbody></table>");
+    var td1 = c.getElementsByTagName("td")[0], td2 = c.getElementsByTagName("td")[1];
+    var before = rect(td2);
+    td1.style.display = "block";
+    td2.style.display = "block";
+    var a = rect(td1), b = rect(td2);
+    var stacked = b.top >= a.bottom - 1;
+    return { status: stacked ? "pass" : "fail", evidence: "computed display=" + computed(td2, "display") + "; td2 before " + before.left + "," + before.top + " after " + b.left + "," + b.top + "; td1 bottom " + a.bottom };
+  });
+  test("css.table.fullBlockReflow", function () {
+    var c = box("width:300px", "<table><tbody><tr><td>one</td><td>two</td></tr></tbody></table>");
+    var table = c.getElementsByTagName("table")[0];
+    var tbody = c.getElementsByTagName("tbody")[0];
+    var tr = c.getElementsByTagName("tr")[0];
+    var td1 = c.getElementsByTagName("td")[0], td2 = c.getElementsByTagName("td")[1];
+    var els = [table, tbody, tr, td1, td2];
+    for (var i = 0; i < els.length; i++) els[i].style.display = "block";
+    var a = rect(td1), b = rect(td2);
+    var stacked = b.top >= a.bottom - 1;
+    return { status: stacked ? "pass" : "fail", evidence: "table/tbody/tr/td display:block; td2 computed display=" + computed(td2, "display") + "; td1 bottom " + a.bottom + ", td2 top " + b.top + ", td2 left-td1 left " + (b.left - a.left) };
+  });
+  test("css.mediaQuery.width", function () {
+    var w = window.innerWidth;
+    var below = window.matchMedia("(min-width: " + (w - 20) + "px)").matches;
+    var above = window.matchMedia("(min-width: " + (w + 20) + "px)").matches;
+    var exact = window.matchMedia("(min-width: " + w + "px)").matches;
+    return { status: below && !above ? "pass" : "fail", evidence: "innerWidth=" + w + " min-width:" + (w - 20) + "=" + below + " min-width:" + w + "=" + exact + " min-width:" + (w + 20) + "=" + above };
+  });
+  test("css.customProperties", function () {
+    var d = box("--probe-w:7px;width:var(--probe-w);height:1px");
+    return { status: d.offsetWidth === 7 ? "pass" : "fail", evidence: "offsetWidth=" + d.offsetWidth };
+  });
+  test("css.supportsRule", function () {
+    var st = document.createElement("style");
+    st.appendChild(document.createTextNode("@supports (display: block) { #probe-sup { width: 13px; } }"));
+    document.getElementsByTagName("head")[0].appendChild(st);
+    var d = box("height:1px");
+    d.id = "probe-sup";
+    return { status: d.offsetWidth === 13 ? "pass" : "fail", evidence: "offsetWidth=" + d.offsetWidth };
+  });
+  test("css.calc", function () {
+    var d = box("width:calc(10px + 5px);height:1px");
+    return { status: d.offsetWidth === 15 ? "pass" : "fail", evidence: "offsetWidth=" + d.offsetWidth };
+  });
+  test("css.position.sticky", function () {
+    var d = box("");
+    d.style.position = "-webkit-sticky";
+    d.style.position = "sticky";
+    var v = computed(d, "position");
+    return { status: v.indexOf("sticky") !== -1 ? "pass" : "fail", evidence: "computed position=" + v };
+  }, "computed value only; sticking behaviour not verified");
+  test("css.transform", function () {
+    var d = box("width:10px;height:10px");
+    var x0 = rect(d).left;
+    d.style.cssText += ";-webkit-transform:translateX(10px);transform:translateX(10px)";
+    var dx = rect(d).left - x0;
+    return { status: dx === 10 ? "pass" : "fail", evidence: "dx=" + dx + " computed=" + (computed(d, "transform") || computed(d, "-webkit-transform")) };
+  });
+  test("css.transition", function () {
+    var s = document.createElement("div").style;
+    return { status: "transition" in s ? "pass" : "webkitTransition" in s ? "degraded" : "fail", evidence: "transition in style=" + ("transition" in s) + ", webkitTransition=" + ("webkitTransition" in s) };
+  }, "property presence only");
+  test("css.webfont", function () {
+    return { status: typeof window.FontFace === "function" || !!document.fonts ? "pass" : "fail", evidence: "FontFace=" + typeof window.FontFace + " document.fonts=" + !!document.fonts };
+  }, "API presence only; loading a font file not verified");
+
+  // ---- js-api -----------------------------------------------------------------------------
+  test("js-api.querySelector", function () { return !!document.querySelector("#probe-sandbox") && document.querySelectorAll("li").length > 0; });
+  test("js-api.addEventListener", function () {
+    var hit = 0, d = box("");
+    d.addEventListener("probe", function () { hit++; }, false);
+    var ev = document.createEvent("Event");
+    ev.initEvent("probe", true, true);
+    d.dispatchEvent(ev);
+    return hit === 1;
+  });
+  test("js-api.dispatchEvent", function () {
+    var hit = 0, d = box("");
+    d.addEventListener("click", function () { hit++; }, false);
+    d.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    return hit === 1;
+  }, "page-side listeners only");
+  test("js-api.json", function () { return JSON.parse(JSON.stringify({ a: [1, "ж"] })).a[1] === "ж"; });
+  asyncTest("js-api.requestAnimationFrame", function (done) {
+    if (typeof window.requestAnimationFrame !== "function") return done("fail", "missing");
+    window.requestAnimationFrame(function () { done("pass"); });
+  }, 2000);
+  test("js-api.matchMedia", function () { return typeof window.matchMedia === "function" && typeof window.matchMedia("(min-width: 1px)").matches === "boolean"; });
+  test("js-api.getComputedStyle", function () { return computed(box("width:3px"), "width") === "3px"; });
+  test("js-api.classList", function () { var d = box(""); d.classList.add("x"); return d.classList.contains("x") && d.className === "x"; });
+  test("js-api.dataset", function () { var d = box(""); d.setAttribute("data-foo-bar", "1"); return d.dataset.fooBar === "1"; });
+  test("js-api.getElementsByClassName", function () { box("").className = "probe-gebcn"; return document.getElementsByClassName("probe-gebcn").length === 1; });
+  test("js-api.getBoundingClientRect", function () { var r = box("width:12px;height:3px").getBoundingClientRect(); return Math.round(r.width) === 12; });
+  test("js-api.textContent", function () { var d = box("", "<b>a</b>b"); return d.textContent === "ab" && typeof d.innerText === "string"; });
+  test("js-api.insertAdjacentHTML", function () { var d = box(""); d.insertAdjacentHTML("beforeend", "<i>x</i>"); return d.getElementsByTagName("i").length === 1; });
+  test("js-api.innerHTML.tbody", function () {
+    var c = box("", "<table><tbody></tbody></table>");
+    var tb = c.getElementsByTagName("tbody")[0];
+    tb.innerHTML = "<tr><td>1</td></tr><tr><td>2</td></tr>";
+    return tb.rows.length === 2;
+  });
+  test("js-api.closest", function () { var d = box("", "<p><b>x</b></p>"); return typeof d.closest === "function" && d.getElementsByTagName("b")[0].closest("p") !== null; });
+  asyncTest("js-api.promise", function (done) {
+    if (typeof window.Promise !== "function") return done("fail", "Promise missing");
+    window.Promise.resolve(1).then(function (v) { done(v === 1 ? "pass" : "fail"); });
+  }, 2000);
+  test("js-api.fetch", function () { return { status: typeof window.fetch === "function" ? "pass" : "fail", evidence: "typeof fetch=" + typeof window.fetch }; }, "presence only; requests not tested");
+  test("js-api.xmlHttpRequest", function () { return { status: typeof window.XMLHttpRequest === "function" || typeof window.XMLHttpRequest === "object" ? "pass" : "fail" }; }, "presence only");
+  asyncTest("js-api.mutationObserver", function (done) {
+    if (typeof window.MutationObserver !== "function") return done("fail", "missing");
+    var d = box("");
+    new window.MutationObserver(function () { done("pass"); }).observe(d, { childList: true });
+    d.appendChild(document.createElement("span"));
+  }, 2000);
+  test("js-api.resizeObserver", function () { return { status: typeof window.ResizeObserver === "function" ? "pass" : "fail" }; }, "presence only");
+  test("js-api.intersectionObserver", function () { return { status: typeof window.IntersectionObserver === "function" ? "pass" : "fail" }; }, "presence only");
+  test("js-api.customElements", function () { return !!window.customElements && typeof window.customElements.define === "function"; }, "presence only");
+  test("js-api.objectAssign", function () { return typeof Object.assign === "function" && Object.assign({}, { a: 1 }).a === 1; });
+  test("js-api.arrayIncludes", function () { return typeof [].includes === "function" && [1, 2].includes(2); });
+  test("js-api.arrayFrom", function () { return typeof Array.from === "function" && Array.from(document.getElementsByTagName("li")).length > 0; });
+  test("js-api.nodeListForEach", function () { return typeof document.querySelectorAll("li").forEach === "function"; });
+  test("js-api.intl", function () {
+    if (typeof window.Intl !== "object") return { status: "fail", evidence: "Intl missing" };
+    return { status: "pass", evidence: "ru-RU 1234.5 -> " + new window.Intl.NumberFormat("ru-RU").format(1234.5) };
+  });
+
+  // ---- js-syntax (compiled with new Function so a parse error can't break this script) ----
+  function syntax(id, source, check) {
+    test(id, function () {
+      var f;
+      try { f = new Function(source); } catch (e) { return { status: "fail", evidence: (e.name || "Error") + ": " + e.message }; }
+      if (!check) return true;
+      var out = f();
+      return out === check ? true : { status: "fail", evidence: "parsed, but returned " + String(out) };
+    });
+  }
+  syntax("js-syntax.letConst", "let a = 1; const b = 2; return a + b;", 3);
+  syntax("js-syntax.arrowFunctions", "var f = (x) => x * 2; return f(2);", 4);
+  syntax("js-syntax.templateLiterals", "var a = 1; return `v${a}`;", "v1");
+  syntax("js-syntax.classes", "class A { m() { return 5; } } return new A().m();", 5);
+  syntax("js-syntax.destructuring", "var { a, b: [c] } = { a: 1, b: [2] }; return a + c;", 3);
+  syntax("js-syntax.spreadRest", "function f(...r) { return r.length; } return f(...[1, 2, 3]);", 3);
+  syntax("js-syntax.defaultParams", "function f(a = 4) { return a; } return f();", 4);
+  syntax("js-syntax.forOf", "var s = 0; for (var x of [1, 2]) s += x; return s;", 3);
+  syntax("js-syntax.asyncAwait", "async function f() { await 1; return 1; } return typeof f;", "function");
+  syntax("js-syntax.optionalChaining", "var o = null; return o?.x === undefined ? 'ok' : 'no';", "ok");
+  syntax("js-syntax.nullishCoalescing", "var o = null; return o ?? 'd';", "d");
+
+  // ---- layout -----------------------------------------------------------------------------
+  test("layout.viewport", function () { return { status: "pass", evidence: "initial field viewport " + window.innerWidth + " x " + window.innerHeight + " CSS px, devicePixelRatio " + (window.devicePixelRatio || 1) }; });
+  test("layout.scroll.container", function () {
+    var c = box("height:50px;overflow:auto", "<div style=\"height:300px\"></div>");
+    c.scrollTop = 100;
+    return { status: c.scrollTop === 100 ? "pass" : "fail", evidence: "scrollTop=" + c.scrollTop + " clientHeight=" + c.clientHeight + " scrollHeight=" + c.scrollHeight };
+  });
+  test("layout.scroll.bodyIsRootScroller", function () {
+    var tall = document.getElementById("probe-tall");
+    tall.style.display = "block";
+    window.scrollTo(0, 200);
+    var b = document.body.scrollTop, d = document.documentElement.scrollTop, y = window.pageYOffset;
+    window.scrollTo(0, 0);
+    tall.style.display = "none";
+    var ev = "body.scrollTop=" + b + " documentElement.scrollTop=" + d + " pageYOffset=" + y + " scrollingElement=" + (document.scrollingElement ? document.scrollingElement.tagName : "none");
+    return { status: b === 200 ? "pass" : "fail", evidence: ev };
+  });
+  test("layout.position.fixed", function () {
+    var tall = document.getElementById("probe-tall");
+    tall.style.display = "block";
+    var f = document.createElement("div");
+    f.style.cssText = "position:fixed;top:10px;left:0;width:5px;height:5px";
+    document.body.appendChild(f);
+    window.scrollTo(0, 300);
+    var top = Math.round(f.getBoundingClientRect().top);
+    window.scrollTo(0, 0);
+    document.body.removeChild(f);
+    tall.style.display = "none";
+    return { status: top === 10 ? "pass" : "fail", evidence: "top after scrolling=" + top };
+  });
+
+  // ---- storage ----------------------------------------------------------------------------
+  function storage(id, name) {
+    test(id, function () {
+      var s = window[name];
+      s.setItem("onecprobe", "1");
+      var v = s.getItem("onecprobe");
+      s.removeItem("onecprobe");
+      return { status: v === "1" ? "pass" : "fail", evidence: "read back " + v };
+    });
+  }
+  storage("storage.localStorage", "localStorage");
+  storage("storage.sessionStorage", "sessionStorage");
+  test("storage.windowName", function () {
+    var prev = window.name;
+    window.name = "onecprobe:test";
+    var ok = window.name === "onecprobe:test";
+    window.name = prev;
+    return { status: ok ? "pass" : "fail", evidence: "previous document left window.name=" + JSON.stringify(report.meta.previousWindowName) };
+  }, "read/write; lifetime across replacement is in meta.previousWindowName of the second report");
+  test("storage.cookies", function () {
+    document.cookie = "onecprobe=1";
+    var ok = document.cookie.indexOf("onecprobe=1") !== -1;
+    document.cookie = "onecprobe=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    return { status: ok ? "pass" : "fail", evidence: "document.cookie=" + JSON.stringify(document.cookie) };
+  });
+
+  // ---- resources --------------------------------------------------------------------------
+  test("resource.svg.inline", function () {
+    var r = document.getElementById("probe-svg-rect");
+    return { status: typeof r.getBBox === "function" && r.getBBox().width === 20 ? "pass" : "fail" };
+  });
+  function imageTest(id, src) {
+    asyncTest(id, function (done) {
+      var img = new Image();
+      img.onload = function () { done(img.naturalWidth > 0 ? "pass" : "fail", "naturalWidth=" + img.naturalWidth); };
+      img.onerror = function () { done("fail", "onerror"); };
+      img.src = src;
+    }, 3000);
+  }
+  imageTest("resource.svg.cssDataUri", "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4'/%3E%3C/svg%3E");
+  imageTest("resource.img.dataUri", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+  test("resource.iframe", function () {
+    var f = document.createElement("iframe");
+    sandbox.appendChild(f);
+    var ok = !!(f.contentWindow && f.contentWindow.document);
+    sandbox.removeChild(f);
+    return ok;
+  }, "about:blank iframe creation only");
+
+  // ---- legacy -----------------------------------------------------------------------------
+  test("legacy.attachEvent", function () { return { status: typeof document.body.attachEvent === "function" ? "pass" : "fail", evidence: "typeof=" + typeof document.body.attachEvent }; });
+  test("legacy.parentWindow", function () { return { status: document.parentWindow ? "pass" : "fail", evidence: "page-side document.parentWindow=" + typeof document.parentWindow }; });
+  test("legacy.fireEvent", function () { return { status: typeof document.body.fireEvent === "function" ? "pass" : "fail" }; });
+  test("legacy.documentMode", function () { return { status: typeof document.documentMode === "number" ? "pass" : "fail", evidence: "document.documentMode=" + String(document.documentMode) }; });
+
+  // ---- ES modules (the module script above runs before or after this one; check at load) ----
+  window.addEventListener("load", function () {
+    set("js-syntax.esModules", window.__onecProbeModuleRan === true ? "pass" : "fail", "inline <script type=\"module\"> ran=" + (window.__onecProbeModuleRan === true));
+  }, false);
+
+  // ---- clicks seen by the page (the host log says which reached OnClick) --------------------
+  var lastEnter = null;
+  document.addEventListener("keydown", function (e) {
+    var el = document.activeElement;
+    if ((e.key === "Enter" || e.keyCode === 13) && el && el.tagName === "A" && el.id) {
+      lastEnter = { t: now(), anchorId: el.id };
+      report.timeline.push({ t: now(), name: "keydown-enter", anchorId: el.id, readyState: document.readyState });
+    }
+  }, true);
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (t && t.nodeType !== 1) t = t.parentNode;
+    var a = t;
+    while (a && a.tagName !== "A") a = a.parentNode;
+    if (!a || !a.id || a.id.indexOf("probe-click-") !== 0) return;
+    // e.detail can't tell keyboard from mouse in every engine; remember the last Enter on an anchor.
+    var viaEnter = lastEnter !== null && lastEnter.anchorId === a.id && now() - lastEnter.t < 500;
+    var entry = { t: now(), anchorId: a.id, targetId: t.id || null, isTrusted: e.isTrusted, detail: e.detail, viaEnter: viaEnter, hashBefore: location.hash };
+    report.clicks.push(entry);
+    setTimeout(function () { entry.hashAfter = location.hash; render(); }, 300);
+  }, true);
+
+  document.getElementById("probe-run-scripted").addEventListener("click", function () {
+    document.getElementById("probe-click-script").click();
+    setTimeout(function () {
+      document.getElementById("probe-click-dispatch").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    }, 400);
+  }, false);
+
+  // ---- API for the 1C form ----------------------------------------------------------------
+  window.onecProbe = {
+    version: PROBE_VERSION,
+    getReport: function () { return JSON.stringify(report); },
+    isComplete: function () { return report.complete === true; },
+    markDocumentComplete: function (generation) {
+      mark("DocumentComplete", { generation: generation, afterDOMContentLoaded: hasMark("DOMContentLoaded"), afterLoad: hasMark("load") });
+      render();
+      return "ok";
+    },
+    markOnClick: function (anchorId, elementId) {
+      report.hostMarks.push({ t: now(), anchorId: String(anchorId), elementId: elementId === undefined || elementId === null ? null : String(elementId), hash: location.hash });
+      render();
+      return "ok";
+    },
+    echo: function (v) {
+      var t = v === null ? "null" : typeof v;
+      var s;
+      try { s = String(v); } catch (e) { s = "(String() threw)"; }
+      if (t === "object" && v !== null) {
+        try { s = Object.prototype.toString.call(v) + " " + s; } catch (e2) {}
+      }
+      return t + ":" + s;
+    },
+    give: function (kind) {
+      switch (kind) {
+        case "undefined": return undefined;
+        case "null": return null;
+        case "true": return true;
+        case "false": return false;
+        case "zero": return 0;
+        case "float": return 1.5;
+        case "big": return 9007199254740993;
+        case "empty": return "";
+        case "unicode": return "Юникод ✓ \"q\"";
+        case "object": return { a: 1 };
+        case "array": return [1, 2];
+        default: return "unknown kind";
+      }
+    },
+    setMarker: function () {
+      window.__onecProbeMarker = 1;
+      window.name = "onecprobe:marker";
+      return "ok";
+    }
+  };
+
+  // ---- output -----------------------------------------------------------------------------
+  var renderPending = false;
+  function render() {
+    if (renderPending) return;
+    renderPending = true;
+    setTimeout(function () {
+      renderPending = false;
+      var body = document.getElementById("probe-results-body");
+      if (!body) return;
+      var ids = [];
+      for (var k in report.results) if (report.results.hasOwnProperty(k)) ids.push(k);
+      ids.sort();
+      var html = "";
+      for (var i = 0; i < ids.length; i++) {
+        var r = report.results[ids[i]];
+        html += "<tr><td>" + ids[i] + "</td><td class=\"st-" + r.status + "\">" + r.status + "</td><td></td></tr>";
+      }
+      body.innerHTML = html;
+      for (var j = 0; j < ids.length; j++) {
+        var ev = report.results[ids[j]].evidence;
+        if (ev) body.rows[j].cells[2].appendChild(document.createTextNode(ev));
+      }
+      document.getElementById("probe-report").value = JSON.stringify(report);
+    }, 50);
+  }
+
+  report.syncDone = true;
+  maybeComplete();
+  render();
+})();
+</script>
+</body>
+</html>

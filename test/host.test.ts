@@ -7,7 +7,7 @@ import { clickPolicy } from "../src/emulator/host.js";
 import { runPage, type RunReport } from "../src/emulator/index.js";
 import { DEFAULT_HOST_CONFIG, loadScenario, normalizeScenario, type Scenario } from "../src/emulator/scenario.js";
 
-const profile = loadProfile();
+const profile = loadProfile("win-x64-8.3.25.1286-baseline");
 const fixture = (name: string) => join(packageRoot, "fixtures", "host", name);
 const bridgeHtml = readFileSync(fixture("bridge.html"), "utf8");
 const run = (scenario: Scenario, html = bridgeHtml, extra = {}) => runPage({ profile, html, scenario, settleMs: 0, lint: false, ...extra });

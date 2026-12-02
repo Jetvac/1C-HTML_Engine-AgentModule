@@ -3,11 +3,11 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { loadCatalog, loadProfile, packageRoot, type Feature } from "../src/data.js";
+import { DEFAULT_PROFILE, loadCatalog, loadProfile, packageRoot, type Feature } from "../src/data.js";
 import { Linter, severityOf, type LintReport } from "../src/lint/index.js";
 import { compileSyntaxSelector } from "../src/lint/js.js";
 
-const linter = new Linter(loadProfile());
+const linter = new Linter(loadProfile("win-x64-8.3.25.1286-baseline"));
 const fixture = (name: string) => join(packageRoot, "fixtures", "lint", name);
 const lintFile = (name: string) => linter.lint([{ file: fixture(name), text: readFileSync(fixture(name), "utf8") }]);
 const lintText = (text: string, kind: "html" | "css" | "js" = "html") => linter.lint([{ file: `t.${kind}`, text, kind }]);
@@ -33,8 +33,8 @@ describe("severityOf", () => {
   it("js-syntax is always an error and cannot be guarded", () => {
     assert.equal(severityOf(f("js-syntax"), "not-tested", "try", false), "error");
   });
-  it("guards lower severity, but only try guards a throwing access", () => {
-    assert.equal(severityOf(f("storage"), "fail", "try", true), "warning");
+  it("a guarded use is info, but only try guards a throwing access", () => {
+    assert.equal(severityOf(f("storage"), "fail", "try", true), "info");
     assert.equal(severityOf(f("storage"), "fail", "check", true), "error");
     assert.equal(severityOf(f("js-api"), "not-tested", "check", false), "info");
   });
@@ -67,7 +67,7 @@ describe("fixtures", () => {
       "html.doctype.standards": "warning",
       "html.input.date": "warning",
       "resource.externalUrl": "warning",
-      "storage.sessionStorage": "warning",
+      "storage.sessionStorage": "info",
       "js-api.fetch": "info",
     };
     assert.deepEqual(Object.fromEntries(r.findings.map((f) => [f.featureId, f.severity])), expected);
@@ -94,6 +94,25 @@ describe("detectors", () => {
 
   it("only matches td/th display:block for the table rule", () => {
     assert.ok(!ids(lintText("div { display: block }", "css")).includes("css.table.cellDisplayBlock"));
+  });
+
+  it("tells a cells-only table reflow from a whole-table reflow", () => {
+    const cellsOnly = ids(lintText("@media (max-width: 600px) { td { display: block } }", "css"));
+    assert.ok(cellsOnly.includes("css.table.cellDisplayBlock"));
+    assert.ok(!cellsOnly.includes("css.table.fullBlockReflow"));
+    const whole = ids(lintText("@media (max-width: 600px) { .t, .t tbody, .t tr { display: block } .t td { display: block } }", "css"));
+    assert.ok(whole.includes("css.table.fullBlockReflow"));
+    assert.ok(!whole.includes("css.table.cellDisplayBlock"));
+  });
+
+  it("reads {{PLACEHOLDERS}} as 0 and keeps source positions", () => {
+    const r = lintText('<div style="width:{{PERCENT}}%"></div>\n<script>restore({{SCROLL_TOP}}); let x = localStorage;</script>');
+    assert.equal(r.diagnostics.filter((d) => d.id === "lint.jsParseError").length, 0);
+    assert.deepEqual(r.files[0]!.placeholders, { count: 2, names: ["PERCENT", "SCROLL_TOP"] });
+    const loc = finding(r, "storage.localStorage")!.locations[0]!;
+    assert.deepEqual([loc.line, loc.column], [2, 42]);
+    const raw = new Linter(loadProfile("win-x64-8.3.25.1286-baseline"), undefined, { placeholders: false }).lint([{ file: "t.html", text: "<script>f({{A}});</script>" }]);
+    assert.equal(raw.diagnostics[0]!.id, "lint.jsParseError");
   });
 
   it("ignores property names that only look like globals", () => {
@@ -136,17 +155,19 @@ describe("cli", () => {
     spawnSync(process.execPath, ["--import", "tsx", join(packageRoot, "src", "cli.ts"), ...args], { encoding: "utf8", cwd: packageRoot });
 
   it("exits 0 for a clean page and prints JSON when not a TTY", () => {
-    const r = cli("lint", fixture("clean.html"));
+    const r = cli("lint", fixture("clean.html"), "--profile", "win-x64-8.3.25.1286-baseline", "--fail-on", "error");
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(JSON.parse(r.stdout).profile.id, "win-x64-8.3.25.1286-baseline");
+    const d = cli("lint", fixture("clean.html"));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(d.stdout).profile.id, DEFAULT_PROFILE);
   });
 
   it("exits 1 when there are errors", () => {
-    assert.equal(cli("lint", fixture("violations.html")).status, 1);
+    assert.equal(cli("lint", fixture("violations.html"), "--profile", "win-x64-8.3.25.1286-baseline").status, 1);
   });
 
   it("--fail-on warning fails on warnings only when present", () => {
-    assert.equal(cli("lint", fixture("clean.html"), "--fail-on", "warning").status, 0);
+    assert.equal(cli("lint", fixture("clean.html"), "--profile", "win-x64-8.3.25.1286-baseline", "--fail-on", "warning").status, 0);
   });
 
   it("exits 2 for an unknown profile", () => {
@@ -158,6 +179,7 @@ describe("cli", () => {
   it("lists profiles", () => {
     const r = cli("profile", "list", "--format", "json");
     assert.equal(r.status, 0);
-    assert.equal(JSON.parse(r.stdout)[0].default, true);
+    const list = JSON.parse(r.stdout) as { id: string; default: boolean }[];
+    assert.deepEqual(list.filter((p) => p.default).map((p) => p.id), [DEFAULT_PROFILE]);
   });
 });

@@ -157,6 +157,8 @@ export interface MockHostOptions {
 
 export class MockHost {
   readonly config: HostConfig;
+  /** Host options whose values come from the profile's measured host behaviour. */
+  readonly fromProfile: string[];
   readonly policy: ClickPolicy;
   readonly trace: TraceEntry[] = [];
   readonly issues: HostIssue[] = [];
@@ -176,7 +178,13 @@ export class MockHost {
     this.opts = opts;
     this.page = opts.page;
     this.started = opts.started ?? Date.now();
-    this.config = { ...DEFAULT_HOST_CONFIG, ...(opts.scenario?.host ?? {}) };
+    const measured = opts.profile.host ?? {};
+    this.fromProfile = [];
+    const fromProfile: Partial<HostConfig> = {};
+    if (measured.documentComplete) fromProfile.documentComplete = measured.documentComplete;
+    if (measured.replace) fromProfile.replace = measured.replace;
+    for (const k of Object.keys(fromProfile)) if (!(opts.scenario?.host && k in opts.scenario.host)) this.fromProfile.push(k);
+    this.config = { ...DEFAULT_HOST_CONFIG, ...fromProfile, ...(opts.scenario?.host ?? {}) };
     this.policy = clickPolicy(opts.profile, this.config);
     const cfg = JSON.stringify({ binding: BINDING, docIdGlobal: DOC_ID, handled: this.config.handledActions, policy: this.policy });
     this.captureScript = `(${CLICK_CAPTURE})(${cfg});`;
@@ -284,6 +292,9 @@ export class MockHost {
         );
       }
     }
+    const navigatesAway =
+      !data.handled && !!data.href && !/^javascript:/i.test(data.href) && this.opts.profile.host?.unhandledLinkNavigation === "replaces-document";
+    if (navigatesAway) this.loseDocument(data);
     if (!data.delivered) return;
     this.record("OnClick", { action: data.action, href: data.href, standardProcessing: !data.handled });
     if (data.action && !data.handled) {
@@ -292,6 +303,33 @@ export class MockHost {
     if (!data.handled || !data.action) return;
     const reaction = this.opts.scenario?.onClick?.[data.action] ?? this.opts.scenario?.onClick?.["*"];
     if (reaction) this.enqueue(reaction, `onClick ${data.action}`, { $action: data.action, $payload: data.payload ?? "", $href: data.href ?? "" }, gen);
+  }
+
+  /**
+   * Measured in 1C: a link click left to standard processing navigates the field away from the
+   * generated document (to the infobase URL), even for href="#x". The page and its state are gone.
+   */
+  private loseDocument(data: ClickData): void {
+    this.issue(
+      "run.documentLost",
+      "error",
+      `Clicking <a href="${data.href}">${data.action ? ` (data-action="${data.action}")` : ""} without СтандартнаяОбработка = Ложь navigates the 1C HTML field away from the document (measured in this profile). The page and its state are lost. Cancel standard processing in ПриНажатии, or don't use an <a href> for it.`,
+    );
+    this.pending++;
+    this.queue = this.queue
+      .then(async () => {
+        this.loading = true;
+        try {
+          await this.page.goto("about:blank");
+        } finally {
+          this.loading = false;
+        }
+        this.record("document-lost", { href: data.href, anchorId: data.anchor?.id ?? null });
+      })
+      .catch((err) => this.issue("run.reactionFailed", "error", `simulated navigation failed: ${(err as Error).message}`))
+      .finally(() => {
+        this.pending--;
+      });
   }
 
   private enqueue(reaction: Reaction, label: string, vars: Record<string, string>, sourceGeneration?: number): void {
@@ -502,9 +540,10 @@ export class MockHost {
       clickPolicy: this.policy,
       generations: this.generation,
       clicks: { total: this.clicks.length, delivered, handled: this.clicks.filter((c) => c.handled).length },
+      measuredFromProfile: this.fromProfile,
       assumptions: [
-        `DocumentComplete fires after ${this.config.documentComplete}${this.config.documentCompleteDelayMs ? ` + ${this.config.documentCompleteDelayMs}ms` : ""} (real order not measured)`,
-        `document replacement: ${this.config.replace}`,
+        `DocumentComplete fires after ${this.config.documentComplete}${this.config.documentCompleteDelayMs ? ` + ${this.config.documentCompleteDelayMs}ms` : ""} (${this.fromProfile.includes("documentComplete") ? "measured in profile" : "real order not measured"})`,
+        `document replacement: ${this.config.replace} (${this.fromProfile.includes("replace") ? "measured in profile" : "not measured"})`,
         `keyboard/nested/scripted clicks: ${this.policy.keyboard}/${this.policy.nested}/${this.policy.script} (profile-measured where available)`,
         "BSL value conversion: JSON values only; {\"$undefined\": true} stands for Неопределено",
       ],

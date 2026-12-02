@@ -1,0 +1,448 @@
+{
+  "$schema": "./schema.json",
+  "id": "win-x86-8.3.27.1508-thin-standards",
+  "title": "Windows x86, platform 8.3.27.1508, thin client, generated HTML with <!doctype html>",
+  "catalogVersion": 1,
+  "target": {
+    "platform": "8.3.27.1508",
+    "client": "thin",
+    "os": "Windows x86; Microsoft Windows 11 version 10.0  (Build 26200)",
+    "renderer": "V8WebKit (bundled WebKit)",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/605.1 (KHTML, like Gecko) V8WebKit",
+    "compatibilityMode": "НеИспользовать",
+    "source": "generated-string",
+    "doctype": "<!DOCTYPE html>",
+    "compatMode": "CSS1Compat",
+    "viewport": {
+      "width": 2029,
+      "height": 760,
+      "devicePixelRatio": 1.25
+    },
+    "locale": "ru_RU"
+  },
+  "provenance": {
+    "kind": "probe-run",
+    "date": "2026-12-02",
+    "probeVersion": "1",
+    "notes": "Produced by onec-html probe import. Viewport is the HTML field size in the probe form, not a fixed property of the client. Merged from 2 probe reports."
+  },
+  "features": {
+    "bridge.documentComplete": {
+      "status": "pass",
+      "evidence": "fired after DOMContentLoaded=true, after load=false; page timeline: inline-script-start > DOMContentLoaded > DocumentComplete > load"
+    },
+    "bridge.onClick.anchor": {
+      "status": "pass",
+      "evidence": "a mouse click on the anchor raised ПриНажатии; Anchor.id=probe-click-plain, Element=A#probe-click-plain, Event.isTrusted=Да, Event.detail=1"
+    },
+    "bridge.onClick.cancelNavigation": {
+      "status": "pass",
+      "evidence": "СтандартнаяОбработка = Ложь kept location.hash unchanged for probe-click-script, probe-click-dispatch, probe-click-plain, probe-click-nested, probe-click-keyboard, probe-click-script, probe-click-dispatch"
+    },
+    "bridge.onClick.dispatchEvent": {
+      "status": "pass",
+      "evidence": "dispatchEvent(new MouseEvent('click')) raised ПриНажатии; Anchor.id=probe-click-dispatch, Element=A#probe-click-dispatch, Event.isTrusted=Нет, Event.detail=0"
+    },
+    "bridge.onClick.elementClick": {
+      "status": "pass",
+      "evidence": "element.click() raised ПриНажатии; Anchor.id=probe-click-script, Element=A#probe-click-script, Event.isTrusted=Нет, Event.detail=0"
+    },
+    "bridge.onClick.nested": {
+      "status": "pass",
+      "evidence": "a mouse click on a <span> inside the anchor raised ПриНажатии; Anchor.id=probe-click-nested, Element=SPAN#probe-click-nested-icon, Event.isTrusted=Да, Event.detail=1"
+    },
+    "css.borderRadius": {
+      "status": "pass",
+      "evidence": "computed=5px",
+      "scope": "computed value only; paint not verified"
+    },
+    "css.boxSizing": {
+      "status": "pass",
+      "evidence": "offsetWidth=100"
+    },
+    "css.calc": {
+      "status": "pass",
+      "evidence": "offsetWidth=15"
+    },
+    "css.customProperties": {
+      "status": "pass",
+      "evidence": "offsetWidth=7"
+    },
+    "css.layout.flexbox": {
+      "status": "pass",
+      "evidence": "dx=50 dy=0",
+      "scope": "basic layout probe"
+    },
+    "css.layout.flexGap": {
+      "status": "fail",
+      "evidence": "dx=50 (60 expected)"
+    },
+    "css.layout.grid": {
+      "status": "pass",
+      "evidence": "dx=50 dy=0",
+      "scope": "basic layout probe"
+    },
+    "css.layout.inlineBlock": {
+      "status": "pass",
+      "evidence": "dx=50",
+      "scope": "basic layout probe"
+    },
+    "css.mediaQuery.width": {
+      "status": "pass",
+      "evidence": "innerWidth=2029 min-width:2009=true min-width:2029=true min-width:2049=false"
+    },
+    "css.position.sticky": {
+      "status": "pass",
+      "evidence": "computed position=-webkit-sticky",
+      "scope": "computed value only; sticking behaviour not verified"
+    },
+    "css.supportsRule": {
+      "status": "pass",
+      "evidence": "offsetWidth=13"
+    },
+    "css.table.cellDisplayBlock": {
+      "status": "pass",
+      "evidence": "computed display=block; td2 before -9973,107 after -9998,125; td1 bottom 125"
+    },
+    "css.table.fullBlockReflow": {
+      "status": "pass",
+      "evidence": "table/tbody/tr/td display:block; td2 computed display=block; td1 bottom 163, td2 top 163, td2 left-td1 left 0"
+    },
+    "css.transform": {
+      "status": "pass",
+      "evidence": "dx=10 computed=matrix(1, 0, 0, 1, 10, 0)"
+    },
+    "css.transition": {
+      "status": "pass",
+      "evidence": "transition in style=true, webkitTransition=true",
+      "scope": "property presence only"
+    },
+    "css.webfont": {
+      "status": "pass",
+      "evidence": "FontFace=function document.fonts=true",
+      "scope": "API presence only; loading a font file not verified"
+    },
+    "host.callPageFunction": {
+      "status": "pass",
+      "evidence": "BSL→JS: 0→number:0, Дата→undefined:undefined, 9007199254740993→number:9007199254740992, 1.5→number:1.5, Ложь→boolean:false, ПустаяСтрока→string:, Null→null:null, Юникод→string:Юникод ✓ \"q\", Истина→boolean:true, Неопределено→undefined:undefined. JS→BSL: array→Внешний объект: ВнешнийОбъект, object→Внешний объект: ВнешнийОбъект, unicode→Строка: Юникод ✓ \"q\", empty→Строка: , float→Число: 1,5, big→Число: 9 007 199 254 740 990, false→Булево: Нет, true→Булево: Да, null→Не определено: , zero→Число: 0, undefined→Не определено: ",
+      "details": {
+        "arguments": {
+          "0": "number:0",
+          "Дата": "undefined:undefined",
+          "9007199254740993": "number:9007199254740992",
+          "1.5": "number:1.5",
+          "Ложь": "boolean:false",
+          "ПустаяСтрока": "string:",
+          "Null": "null:null",
+          "Юникод": "string:Юникод ✓ \"q\"",
+          "Истина": "boolean:true",
+          "Неопределено": "undefined:undefined"
+        },
+        "results": {
+          "array": "Внешний объект: ВнешнийОбъект",
+          "object": "Внешний объект: ВнешнийОбъект",
+          "unicode": "Строка: Юникод ✓ \"q\"",
+          "empty": "Строка: ",
+          "float": "Число: 1,5",
+          "big": "Число: 9 007 199 254 740 990",
+          "false": "Булево: Нет",
+          "true": "Булево: Да",
+          "null": "Не определено: ",
+          "zero": "Число: 0",
+          "undefined": "Не определено: "
+        }
+      }
+    },
+    "host.dom.className": {
+      "status": "pass",
+      "evidence": "read back probe-host-class"
+    },
+    "host.dom.collectionIndexing": {
+      "status": "pass",
+      "evidence": "collection ТипЗнч=Внешний объект; length=8; item(0).innerHTML=Click this link with the mouse: <a href=\"#probe-nav-plain\" id=\"probe-click-plain\" class=\"probe-link\" data-action=\"probe-plain\">plain link</a>; [1].innerHTML=Click the [icon] part of this link: <a href=\"#probe-nav-nested\" id=\"probe-click-n"
+    },
+    "host.dom.geometryRead": {
+      "status": "pass",
+      "evidence": "offsetWidth=2 013 ТипЗнч=Число"
+    },
+    "host.dom.getElementById": {
+      "status": "pass",
+      "evidence": "ТипЗнч=Внешний объект"
+    },
+    "host.dom.innerHTML": {
+      "status": "pass",
+      "evidence": "read back <b>host</b>"
+    },
+    "host.dom.inputValue": {
+      "status": "pass",
+      "evidence": "read back из 1С ✓"
+    },
+    "host.dom.scrollRead": {
+      "status": "pass",
+      "evidence": "scrollTop=50"
+    },
+    "host.dom.styleDisplay": {
+      "status": "pass",
+      "evidence": "read back none"
+    },
+    "html.attr.maxlength": {
+      "status": "pass"
+    },
+    "html.attr.placeholder": {
+      "status": "pass"
+    },
+    "html.attr.readonly": {
+      "status": "pass"
+    },
+    "html.doctype.standards": {
+      "status": "pass",
+      "evidence": "<!doctype html> gave CSS1Compat"
+    },
+    "html.element.details": {
+      "status": "pass"
+    },
+    "html.element.dialog": {
+      "status": "fail"
+    },
+    "html.element.template": {
+      "status": "pass"
+    },
+    "html.input.date": {
+      "status": "degraded",
+      "evidence": "type=date reports .type === 'text'",
+      "simulate": {
+        "downgradeInputType": "text"
+      }
+    },
+    "html.input.number": {
+      "status": "pass",
+      "evidence": ".type === 'number'",
+      "scope": "type recognition only"
+    },
+    "html.select.disabled": {
+      "status": "pass",
+      "evidence": "opacity=1, -webkit-text-fill-color=rgb(109, 109, 109)"
+    },
+    "js-api.addEventListener": {
+      "status": "pass"
+    },
+    "js-api.arrayFrom": {
+      "status": "pass"
+    },
+    "js-api.arrayIncludes": {
+      "status": "pass"
+    },
+    "js-api.classList": {
+      "status": "pass"
+    },
+    "js-api.closest": {
+      "status": "pass"
+    },
+    "js-api.customElements": {
+      "status": "fail",
+      "scope": "presence only"
+    },
+    "js-api.dataset": {
+      "status": "pass"
+    },
+    "js-api.dispatchEvent": {
+      "status": "pass",
+      "scope": "page-side listeners only"
+    },
+    "js-api.fetch": {
+      "status": "fail",
+      "evidence": "typeof fetch=undefined",
+      "scope": "presence only; requests not tested"
+    },
+    "js-api.getBoundingClientRect": {
+      "status": "pass"
+    },
+    "js-api.getComputedStyle": {
+      "status": "pass"
+    },
+    "js-api.getElementsByClassName": {
+      "status": "pass"
+    },
+    "js-api.innerHTML.tbody": {
+      "status": "pass"
+    },
+    "js-api.insertAdjacentHTML": {
+      "status": "pass"
+    },
+    "js-api.intersectionObserver": {
+      "status": "fail",
+      "scope": "presence only"
+    },
+    "js-api.intl": {
+      "status": "pass",
+      "evidence": "ru-RU 1234.5 -> 1 234,5"
+    },
+    "js-api.json": {
+      "status": "pass"
+    },
+    "js-api.matchMedia": {
+      "status": "pass"
+    },
+    "js-api.mutationObserver": {
+      "status": "pass"
+    },
+    "js-api.nodeListForEach": {
+      "status": "pass"
+    },
+    "js-api.objectAssign": {
+      "status": "pass"
+    },
+    "js-api.promise": {
+      "status": "pass"
+    },
+    "js-api.querySelector": {
+      "status": "pass"
+    },
+    "js-api.requestAnimationFrame": {
+      "status": "pass"
+    },
+    "js-api.resizeObserver": {
+      "status": "fail",
+      "scope": "presence only"
+    },
+    "js-api.textContent": {
+      "status": "pass"
+    },
+    "js-api.xmlHttpRequest": {
+      "status": "pass",
+      "scope": "presence only"
+    },
+    "js-syntax.arrowFunctions": {
+      "status": "pass"
+    },
+    "js-syntax.asyncAwait": {
+      "status": "pass"
+    },
+    "js-syntax.classes": {
+      "status": "pass"
+    },
+    "js-syntax.defaultParams": {
+      "status": "pass"
+    },
+    "js-syntax.destructuring": {
+      "status": "pass"
+    },
+    "js-syntax.esModules": {
+      "status": "fail",
+      "evidence": "inline <script type=\"module\"> ran=false"
+    },
+    "js-syntax.forOf": {
+      "status": "pass"
+    },
+    "js-syntax.letConst": {
+      "status": "pass"
+    },
+    "js-syntax.nullishCoalescing": {
+      "status": "fail",
+      "evidence": "SyntaxError: Unexpected token '?'"
+    },
+    "js-syntax.optionalChaining": {
+      "status": "fail",
+      "evidence": "SyntaxError: Unexpected token '.'"
+    },
+    "js-syntax.spreadRest": {
+      "status": "pass"
+    },
+    "js-syntax.templateLiterals": {
+      "status": "pass"
+    },
+    "layout.position.fixed": {
+      "status": "pass",
+      "evidence": "top after scrolling=10"
+    },
+    "layout.scroll.bodyIsRootScroller": {
+      "status": "pass",
+      "evidence": "body.scrollTop=200 documentElement.scrollTop=0 pageYOffset=200 scrollingElement=BODY"
+    },
+    "layout.scroll.container": {
+      "status": "pass",
+      "evidence": "scrollTop=100 clientHeight=50 scrollHeight=300"
+    },
+    "layout.viewport": {
+      "status": "pass",
+      "evidence": "initial field viewport 2029 x 760 CSS px, devicePixelRatio 1.25"
+    },
+    "legacy.attachEvent": {
+      "status": "fail",
+      "evidence": "typeof=undefined",
+      "simulate": {
+        "absent": true
+      }
+    },
+    "legacy.documentMode": {
+      "status": "fail",
+      "evidence": "document.documentMode=undefined"
+    },
+    "legacy.fireEvent": {
+      "status": "fail"
+    },
+    "legacy.parentWindow": {
+      "status": "fail",
+      "evidence": "page-side document.parentWindow=undefined; host-side Документ.parentWindow -> Не определено"
+    },
+    "resource.iframe": {
+      "status": "pass",
+      "scope": "about:blank iframe creation only"
+    },
+    "resource.img.dataUri": {
+      "status": "pass",
+      "evidence": "naturalWidth=1"
+    },
+    "resource.svg.cssDataUri": {
+      "status": "pass",
+      "evidence": "naturalWidth=4"
+    },
+    "resource.svg.inline": {
+      "status": "pass"
+    },
+    "storage.cookies": {
+      "status": "fail",
+      "evidence": "document.cookie=\"\""
+    },
+    "storage.localStorage": {
+      "status": "fail",
+      "evidence": "SecurityError: The operation is insecure.",
+      "simulate": {
+        "throw": "SecurityError",
+        "message": "The operation is insecure."
+      }
+    },
+    "storage.sessionStorage": {
+      "status": "fail",
+      "evidence": "SecurityError: The operation is insecure.",
+      "simulate": {
+        "throw": "SecurityError",
+        "message": "The operation is insecure."
+      }
+    },
+    "storage.windowName": {
+      "status": "pass",
+      "evidence": "previous document left window.name=\"\"",
+      "scope": "read/write; lifetime across replacement is in meta.previousWindowName of the second report"
+    }
+  },
+  "host": {
+    "documentComplete": "domcontentloaded",
+    "documentCompleteTimeline": "inline-script-start > DOMContentLoaded > DocumentComplete > load",
+    "replace": "navigate",
+    "windowNamePersists": false,
+    "defaultDoctype": "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\">",
+    "onClickWithoutAnchor": true,
+    "onClickEventData": [
+      "Anchor",
+      "Button",
+      "Element",
+      "Event",
+      "Document",
+      "Href"
+    ],
+    "hrefForm": "e1c://filev/<infobase>#probe-nav-script",
+    "location": "about:blank (origin null)",
+    "unhandledLinkNavigation": "replaces-document"
+  }
+}

@@ -5,7 +5,7 @@ import { excerpt, shift, type DetectorEntry, type Guard, type Position, type Sin
 
 interface CssDetectors {
   property: DetectorEntry<Detector & { name: string; context?: string }>[];
-  value: DetectorEntry<Detector & { property: string; value: string; selectorMatches?: string }>[];
+  value: DetectorEntry<Detector & { property: string; value: string; selectorMatches?: string; unlessSiblingMatches?: string }>[];
   contains: DetectorEntry<Detector & { value: string }>[];
   atrule: DetectorEntry<Detector & { name: string; contains?: string }>[];
 }
@@ -29,6 +29,24 @@ function displaysInRule(decl: Declaration): string[] {
   return parent.nodes
     .filter((n): n is Declaration => n.type === "decl" && n.prop.toLowerCase() === "display")
     .map((n) => normValue(n.value));
+}
+
+/**
+ * Does another rule in the same block (the stylesheet root or the enclosing @media) whose selector
+ * matches `selector` set `property: value` too? Used to tell "cells only" from "whole table" reflows.
+ */
+function siblingSetsSameValue(decl: Declaration, selector: RegExp, property: string, value: string): boolean {
+  const rule = decl.parent;
+  const block = rule?.parent as { nodes?: unknown[] } | undefined;
+  if (!block?.nodes) return false;
+  return block.nodes.some((n) => {
+    const r = n as { type?: string; selector?: string; nodes?: unknown[] };
+    if (r.type !== "rule" || !r.selector || !selector.test(r.selector)) return false;
+    return (r.nodes ?? []).some((d) => {
+      const x = d as { type?: string; prop?: string; value?: string };
+      return x.type === "decl" && x.prop?.toLowerCase() === property && normValue(x.value ?? "") === value;
+    });
+  });
 }
 
 function selectorOf(decl: Declaration, fallback: string): string {
@@ -75,6 +93,7 @@ export function analyzeCss(source: string, base: Position, detectors: CssDetecto
     for (const { feature, detector } of detectors.value) {
       if (prop !== detector.property || value !== detector.value) continue;
       if (detector.selectorMatches && !new RegExp(detector.selectorMatches, "i").test(selectorOf(decl, inlineSelector ?? ""))) continue;
+      if (detector.unlessSiblingMatches && siblingSetsSameValue(decl, new RegExp(detector.unlessSiblingMatches, "i"), detector.property, detector.value)) continue;
       hit(feature);
     }
     for (const { feature, detector } of detectors.contains) {

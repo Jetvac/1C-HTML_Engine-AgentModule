@@ -12,9 +12,12 @@ const readJson = (p: string): any => JSON.parse(readFileSync(join(root, p), "utf
 const errors: string[] = [];
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 
+const compiled = new Map<string, ReturnType<typeof ajv.compile>>();
+
 function check(schemaPath: string, dataPath: string): any {
   const data = readJson(dataPath);
-  const validate = ajv.compile(readJson(schemaPath));
+  if (!compiled.has(schemaPath)) compiled.set(schemaPath, ajv.compile(readJson(schemaPath)));
+  const validate = compiled.get(schemaPath)!;
   if (!validate(data)) {
     for (const e of validate.errors ?? []) errors.push(`${dataPath}${e.instancePath}: ${e.message}`);
   }

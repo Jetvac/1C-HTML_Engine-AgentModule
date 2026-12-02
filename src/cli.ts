@@ -13,6 +13,9 @@ const USAGE = `Usage:
                          [--scenario s.json] [--browser webkit|chromium] [--settle <ms>] [--allow-network]
                          [--format text|json] [--fail-on ...]
   onec-html run --url <url> [same options]
+  onec-html probe build [--platform <1cv8.exe>] [--out build/probe] [--sources-only]
+  onec-html probe run [--manual] [--platform <1cv8.exe>] [--out build/probe]
+  onec-html probe import <report.json...> [--id <profile-id>] [--dry-run]
   onec-html profile list [--format text|json]
   onec-html profile show [<id>] [--format text|json]
 
@@ -26,6 +29,9 @@ run   Loads the page in Playwright WebKit with the profile's simulations (viewpo
       and runs the --scenario: user steps (click, press, type, ...) and BSL-like reactions
       (call page functions, patch nodes, replace the document). See docs/scenarios.md.
       Needs a browser once: npx playwright install webkit
+
+probe Builds and runs the 1C probe (an external data processor hosting a self-checking page) and imports
+      its report as profiles. Needs 1C:Enterprise on this machine for build/run. See docs/probe.md.
 
 Use "-" to read from stdin. Default profile: ${DEFAULT_PROFILE}.
 Output is text on a terminal and JSON otherwise.
@@ -56,6 +62,12 @@ async function main(argv: string[]): Promise<number> {
       settle: { type: "string" },
       "allow-network": { type: "boolean" },
       scenario: { type: "string" },
+      out: { type: "string" },
+      platform: { type: "string" },
+      "sources-only": { type: "boolean" },
+      manual: { type: "boolean" },
+      id: { type: "string" },
+      "dry-run": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -112,6 +124,59 @@ async function main(argv: string[]): Promise<number> {
     });
     console.log(format === "json" ? JSON.stringify(report, null, 2) : formatRunText(report, { color: process.stdout.isTTY }));
     return failed(report.summary, failOn) ? 1 : 0;
+  }
+
+  if (command === "probe") {
+    const [sub] = rest;
+    const { join, resolve } = await import("node:path");
+    const { packageRoot } = await import("./data.js");
+    const outDir = resolve(values.out ?? join(process.cwd(), "build", "probe"));
+    if (sub === "build" || sub === "run") {
+      const probe = await import("./probe/build.js");
+      if (sub === "build" && values["sources-only"]) {
+        console.log(`Sources: ${probe.writeSources(join(outDir, "src"))}`);
+        return 0;
+      }
+      const platform = values.platform ?? probe.findPlatform();
+      if (!platform) throw new Error("1C:Enterprise not found. Pass --platform <path to 1cv8.exe>, or use --sources-only.");
+      if (sub === "build") {
+        console.log(`Platform: ${platform}\nBuilt: ${probe.buildEpf(platform, outDir)}`);
+        return 0;
+      }
+      const report = join(outDir, values.manual ? "report-manual.json" : "report-auto.json");
+      probe.runProbe(platform, outDir, { auto: !values.manual, report });
+      console.log(
+        values.manual
+          ? `1C is starting. Do the steps on the probe page, then press "Собрать отчет". The report will be written to:\n${report}\nThen run: onec-html probe import "${report}"`
+          : `Report: ${report}\nNext: onec-html probe import "${report}"`,
+      );
+      return 0;
+    }
+    if (sub === "import") {
+      const files = rest.slice(1);
+      if (!files.length) throw new UsageError("probe import needs at least one report file");
+      const { importProbeReports } = await import("./probe/import.js");
+      const { existsSync, writeFileSync } = await import("node:fs");
+      const reports = files.map((f) => JSON.parse(readFileSync(f, "utf8").replace(/^\ufeff/, "")));
+      const result = importProbeReports(reports, { id: values.id });
+      for (const w of result.warnings) console.error(`warning: ${w}`);
+      for (const profile of result.profiles) {
+        const path = join(packageRoot, "profiles", `${profile.id}.json`);
+        const counts: Record<string, number> = {};
+        for (const f of Object.values(profile.features)) counts[f.status] = (counts[f.status] ?? 0) + 1;
+        const summary = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ");
+        let change = "";
+        if (existsSync(path)) {
+          const old = JSON.parse(readFileSync(path, "utf8")) as { features: Record<string, { status: string }> };
+          const changed = Object.entries(profile.features).filter(([id, f]) => old.features[id]?.status !== f.status).map(([id, f]) => `${id}: ${old.features[id]?.status ?? "(none)"} -> ${f.status}`);
+          change = changed.length ? `\n  changes:\n    ${changed.join("\n    ")}` : "\n  no status changes";
+        }
+        if (!values["dry-run"]) writeFileSync(path, JSON.stringify(profile, null, 2) + "\n");
+        console.log(`${values["dry-run"] ? "Would write" : "Wrote"} ${path}: ${summary}${change}`);
+      }
+      return 0;
+    }
+    throw new UsageError("probe needs build, run or import");
   }
 
   if (command === "profile") {

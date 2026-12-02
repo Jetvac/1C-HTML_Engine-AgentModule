@@ -36,6 +36,7 @@
     "catalog",
     "profiles",
     "AGENTS.md",
-    "docs"
+    "docs",
+    "probe"
   ]
 }

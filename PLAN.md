@@ -122,7 +122,7 @@ skills/1c-html/SKILL.md   # Claude Code skill wrapper
 | **M1 — Linter** (done: 2026-12-02) | `onec-html lint` with ~30 high-value detectors (storage, date input, modern syntax, table display tricks, `attachEvent`/`parentWindow`, external URLs, missing doctype decisions). | Yes — cheap, no browser needed. |
 | **M2 — Emulator core** (done: 2026-12-02; generated + template modes, url mode without tests) | WebKit loader with 3 modes, simulation layer, screenshot + trace, `--raw` comparison. | Yes — visual and runtime check. |
 | **M3 — Mock host + bridge fixtures** (done: 2026-12-02; focus-restore and responsive-table fixtures still to add) | DocumentComplete ordering, OnClick convention, page-function calls, regeneration + focus restore fixtures. | Yes — catches lifecycle bugs. |
-| **M4 — Probe kit** | probe.html + BSL processor that emits a schema-valid profile; first fresh profile replaces the transcribed one. | Closes the loop with real 1C. |
+| **M4 — Probe kit** (done: 2026-12-02; 8.3.27 thin client measured) | probe.html + BSL processor that emits a schema-valid profile; first fresh profile replaces the transcribed one. | Closes the loop with real 1C. |
 | **M5 — Distribution** | npm package (`npx`), Claude skill, MCP server, CI that checks generated docs. | Adoption. |
 
 ## 6. Decisions needed
