@@ -148,9 +148,13 @@ export function analyzeJs(code: string, base: Position, detectors: JsDetectors, 
       for (const d of detectors.global) {
         if (name === d.detector.name && objectName && GLOBAL_OBJECTS.has(objectName)) report(d.feature.id, node, guardOf(node, ancestors, name, source));
       }
+      // `obj.attachEvent = ...` defines a property on the page's own object; it doesn't use the API.
+      // Writes still count when the detector names a host object (document.cookie = ...).
+      const isWrite = parent?.type === "AssignmentExpression" && parent.left === node;
       for (const d of detectors.member) {
         if (name !== d.detector.name) continue;
         if (d.detector.object && d.detector.object !== objectName) continue;
+        if (isWrite && !d.detector.object) continue;
         report(d.feature.id, node, guardOf(node, ancestors, name, source));
       }
     }

@@ -100,6 +100,11 @@ describe("detectors", () => {
     assert.deepEqual(ids(lintText("var o = { fetch: 1 }; o.fetch;", "js")), []);
   });
 
+  it("ignores writes to a same-named property of the page's own object", () => {
+    assert.deepEqual(ids(lintText("var r = {}; r.attachEvent = 1;", "js")), []);
+    assert.deepEqual(ids(lintText("document.cookie = 'a=1';", "js")), ["storage.cookies"]);
+  });
+
   it("detects window.X as the global X", () => {
     assert.deepEqual(ids(lintText("window.fetch('/a');", "js")), ["js-api.fetch"]);
   });

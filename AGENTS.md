@@ -98,7 +98,17 @@ Pass primitives or a single JSON string. Calling page functions from BSL is `not
    node dist/cli.js lint path/to/page.html --profile <id> --format json
    ```
    You can also pipe generated HTML in: `... | node dist/cli.js lint - --format json`. Linked local `<script src>` and `<link rel=stylesheet>` files are checked too. Exit code `1` means at least one `error`. Use `--fail-on warning` to be strict. Fix every `error`. For each `warning`, apply the `fallback` or explain why you didn't. `info` covers guarded uses, plus behaviour 1C documents that hasn't been measured here; mention these in your report. The linter only sees what is in the file. Bridge timing, layout results and HTML that BSL assembles at runtime still need a run (step 4) or a real 1C check.
-4. Run it: *(planned)* `npx onec-html run page.html --profile <id>`. This loads the page in WebKit with the profile's simulations (viewport, storage throwing, date downgrade, mock 1C host).
+4. Run it in the emulator:
+   ```
+   npx playwright install webkit          # once
+   node dist/cli.js run path/to/page.html --profile <id> --format json --screenshot page.png
+   ```
+   This loads the page in Playwright WebKit with the profile's viewport (641×759) and simulations: storage access throws, and date inputs become text. The doctype is kept as written. Requests to other hosts are blocked and logged. The JSON report has the document mode, uncaught errors, console output, blocked requests, horizontal overflow, simulation events and the lint summary. Look at the screenshot. Modes:
+   - `--mode generated` (default): like an HTML string built in BSL, with no base URL, so relative assets don't load.
+   - `--mode template`: serves the file's folder on 127.0.0.1, so relative CSS, JS and images load.
+   - `--raw`: the same run without simulations, so you can see which differences come from the simulation layer.
+
+   The emulator is a modern WebKit, not V8WebKit. It runs syntax and APIs that the target may reject, which is what the linter is for. It doesn't model the 1C bridge yet (`OnClick`, `ДокументСформирован`, BSL calls).
 5. Report: list any `not-tested` features you relied on and the fallbacks you used. State that results from a browser or the emulator are **simulated**. Only a run inside real 1C is **measured**.
 
 ## 6. If you find a discrepancy

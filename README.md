@@ -11,7 +11,7 @@ Give your agent a link to this repository. It should start with [AGENTS.md](AGEN
 | [profiles/](profiles/) | Measured results per platform build / client |
 | [docs/reference.md](docs/reference.md) | Engineering background and sources |
 | [skills/1c-html/SKILL.md](skills/1c-html/SKILL.md) | Claude Code skill wrapper |
-| [src/](src/) | `onec-html` CLI and linter |
+| [src/](src/) | `onec-html` CLI, linter and emulator |
 | [fixtures/](fixtures/) | Test pages |
 | [PLAN.md](PLAN.md) | Roadmap |
 
@@ -28,6 +28,18 @@ node dist/cli.js profile show
 ```
 
 Severity: `fail` → error; `degraded` / `not-tested` → warning; any non-`pass` JS syntax → error, because a parse failure kills the whole script. A use inside `try { }` or a feature check drops one level. For APIs whose access itself throws (storage), only `try` counts. Features 1C documents but that haven't been measured are reported as info.
+
+## Emulator
+
+```
+npx playwright install webkit                       # once, about 60 MB
+node dist/cli.js run page.html --screenshot page.png
+node dist/cli.js run page.html --mode template      # serve the page's folder so relative assets load
+node dist/cli.js run page.html --raw                # same run without the simulation layer
+node dist/cli.js run page.html --browser chromium   # second baseline (npx playwright install chromium)
+```
+
+`run` loads the page in Playwright WebKit with the profile's viewport and simulations, blocks requests to other hosts, and reports document mode, uncaught errors, console output, horizontal overflow, simulation events and the lint summary. Results are **simulated**: Playwright WebKit is a modern engine, not 1C's V8WebKit.
 
 ## Development
 

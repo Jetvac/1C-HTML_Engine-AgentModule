@@ -3,20 +3,38 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { DEFAULT_PROFILE, listProfiles, loadCatalog, loadProfile, statusOf } from "./data.js";
+import { formatRunText } from "./emulator/format.js";
 import { formatText } from "./lint/format.js";
 import { Linter, type LintInput } from "./lint/index.js";
 
 const USAGE = `Usage:
   onec-html lint <file...|-> [--profile <id|path.json>] [--format text|json] [--fail-on error|warning|never] [--kind html|css|js]
+  onec-html run <file|-> [--profile <id|path.json>] [--mode generated|template] [--raw] [--screenshot out.png] [--full-page]
+                         [--browser webkit|chromium] [--settle <ms>] [--allow-network] [--format text|json] [--fail-on ...]
+  onec-html run --url <url> [same options]
   onec-html profile list [--format text|json]
   onec-html profile show [<id>] [--format text|json]
 
-Lint checks HTML/CSS/JS for features the target 1C HTML Document Field does not support.
+lint  Checks HTML/CSS/JS statically for features the target 1C HTML Document Field does not support.
+run   Loads the page in Playwright WebKit with the profile's simulations (viewport, storage throwing,
+      date input downgrade). It reports document mode, errors, blocked requests and overflow, and
+      includes the lint result. All run results are SIMULATED, not measured in 1C.
+      Modes: generated (default; like a BSL-generated string, no base URL) or template (serves the
+      file's folder on 127.0.0.1 so relative assets load). --raw turns simulations off for comparison.
+      Needs a browser once: npx playwright install webkit
+
 Use "-" to read from stdin. Default profile: ${DEFAULT_PROFILE}.
+Output is text on a terminal and JSON otherwise.
+Exit codes: 0 = nothing at or above --fail-on (default: error), 1 = findings, 2 = usage or tool error.`;
 
-Exit codes: 0 = no findings at or above --fail-on (default: error), 1 = findings, 2 = usage or tool error.`;
+class UsageError extends Error {}
 
-function main(argv: string[]): number {
+function failed(summary: { errors: number; warnings: number }, failOn: string): boolean {
+  if (!["error", "warning", "never"].includes(failOn)) throw new UsageError(`Unknown --fail-on ${failOn}`);
+  return failOn === "error" ? summary.errors > 0 : failOn === "warning" ? summary.errors + summary.warnings > 0 : false;
+}
+
+async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -25,12 +43,21 @@ function main(argv: string[]): number {
       format: { type: "string", short: "f" },
       "fail-on": { type: "string" },
       kind: { type: "string" },
+      mode: { type: "string" },
+      url: { type: "string" },
+      raw: { type: "boolean" },
+      screenshot: { type: "string" },
+      "full-page": { type: "boolean" },
+      browser: { type: "string" },
+      settle: { type: "string" },
+      "allow-network": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
   const [command, ...rest] = positionals;
   const format = values.format ?? (process.stdout.isTTY ? "text" : "json");
   if (format !== "text" && format !== "json") throw new UsageError(`Unknown --format ${format}`);
+  const failOn = values["fail-on"] ?? "error";
 
   if (values.help || !command) {
     console.log(USAGE);
@@ -46,10 +73,37 @@ function main(argv: string[]): number {
     );
     const report = new Linter(loadProfile(values.profile)).lint(inputs);
     console.log(format === "json" ? JSON.stringify(report, null, 2) : formatText(report, { color: process.stdout.isTTY }));
-    const failOn = values["fail-on"] ?? "error";
-    if (!["error", "warning", "never"].includes(failOn)) throw new UsageError(`Unknown --fail-on ${failOn}`);
-    const failed = failOn === "error" ? report.summary.errors > 0 : failOn === "warning" ? report.summary.errors + report.summary.warnings > 0 : false;
-    return failed ? 1 : 0;
+    return failed(report.summary, failOn) ? 1 : 0;
+  }
+
+  if (command === "run") {
+    const mode = values.mode ?? (values.url ? "url" : "generated");
+    if (!["generated", "template", "url"].includes(mode)) throw new UsageError(`Unknown --mode ${mode}`);
+    if (mode === "url" && !values.url) throw new UsageError("--mode url needs --url");
+    if (mode !== "url" && rest.length !== 1) throw new UsageError("run needs exactly one file (or - for stdin)");
+    const engine = values.browser ?? "webkit";
+    if (engine !== "webkit" && engine !== "chromium") throw new UsageError(`Unknown --browser ${engine}`);
+    const settleMs = values.settle !== undefined ? Number(values.settle) : undefined;
+    if (settleMs !== undefined && !(settleMs >= 0)) throw new UsageError("--settle must be a number of milliseconds");
+    const file = rest[0];
+    const html = mode === "url" ? undefined : file === "-" ? readFileSync(0, "utf8") : readFileSync(file!, "utf8");
+
+    const { runPage } = await import("./emulator/index.js");
+    const report = await runPage({
+      profile: loadProfile(values.profile),
+      html,
+      file: mode === "url" ? undefined : file === "-" ? "<stdin>" : file,
+      url: values.url,
+      mode: mode as "generated" | "template" | "url",
+      engine,
+      raw: values.raw,
+      settleMs,
+      screenshot: values.screenshot,
+      fullPage: values["full-page"],
+      allowNetwork: values["allow-network"],
+    });
+    console.log(format === "json" ? JSON.stringify(report, null, 2) : formatRunText(report, { color: process.stdout.isTTY }));
+    return failed(report.summary, failOn) ? 1 : 0;
   }
 
   if (command === "profile") {
@@ -77,13 +131,13 @@ function main(argv: string[]): number {
   throw new UsageError(`Unknown command ${command}`);
 }
 
-class UsageError extends Error {}
-
-try {
-  process.exitCode = main(process.argv.slice(2));
-} catch (err) {
-  const e = err as Error;
-  console.error(`onec-html: ${e.message}`);
-  if (err instanceof UsageError) console.error(`\n${USAGE}`);
-  process.exitCode = 2;
-}
+main(process.argv.slice(2)).then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (err) => {
+    console.error(`onec-html: ${(err as Error).message}`);
+    if (err instanceof UsageError) console.error(`\n${USAGE}`);
+    process.exitCode = 2;
+  },
+);

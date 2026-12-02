@@ -104,9 +104,9 @@ docs/reference.md         # engineering background (was 1C_HTML_ENGINE_REFERENCE
 catalog/features.json
 profiles/schema.json
 profiles/win-x64-8.3.25.1286-baseline.json
-src/cli.ts                # onec-html command: lint, profile (run, docs later)
+src/cli.ts                # onec-html command: lint, run, profile (docs later)
 src/lint/                 # static linter (parse5, postcss, acorn)
-src/emulator/             # Playwright harness, simulation layer, mock host (M2-M3)
+src/emulator/             # Playwright harness and simulation layer (M2); mock host (M3)
 test/
 probe/page/probe.html     # self-reporting probe page
 probe/1c/                 # BSL module / .epf source + instructions
@@ -120,7 +120,7 @@ skills/1c-html/SKILL.md   # Claude Code skill wrapper
 |---|---|---|
 | **M0 — Instructions** (done: 2026-12-02) | `AGENTS.md` with hand-written rules from the reference, feature catalog v0, baseline profile transcribed. | Yes — agents already write safer HTML. |
 | **M1 — Linter** (done: 2026-12-02) | `onec-html lint` with ~30 high-value detectors (storage, date input, modern syntax, table display tricks, `attachEvent`/`parentWindow`, external URLs, missing doctype decisions). | Yes — cheap, no browser needed. |
-| **M2 — Emulator core** | WebKit loader with 3 modes, simulation layer, screenshot + trace, `--raw` comparison. | Yes — visual and runtime check. |
+| **M2 — Emulator core** (done: 2026-12-02; generated + template modes, url mode without tests) | WebKit loader with 3 modes, simulation layer, screenshot + trace, `--raw` comparison. | Yes — visual and runtime check. |
 | **M3 — Mock host + bridge fixtures** | DocumentComplete ordering, OnClick convention, page-function calls, regeneration + focus restore fixtures. | Yes — catches lifecycle bugs. |
 | **M4 — Probe kit** | probe.html + BSL processor that emits a schema-valid profile; first fresh profile replaces the transcribed one. | Closes the loop with real 1C. |
 | **M5 — Distribution** | npm package (`npx`), Claude skill, MCP server, CI that checks generated docs. | Adoption. |
