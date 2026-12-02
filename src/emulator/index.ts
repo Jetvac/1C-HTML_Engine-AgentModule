@@ -4,6 +4,8 @@ import { basename, dirname, resolve } from "node:path";
 import type { Browser, ConsoleMessage, Route } from "playwright";
 import type { Profile } from "../data.js";
 import { Linter, type LintReport } from "../lint/index.js";
+import { MockHost } from "./host.js";
+import type { Scenario } from "./scenario.js";
 import { serveDirectory, type StaticServer } from "./server.js";
 import { EVENTS_GLOBAL, planSimulation, type AppliedSimulation } from "./simulation.js";
 
@@ -31,6 +33,8 @@ export interface RunOptions {
   allowNetwork?: boolean;
   /** Run the static linter on the HTML too (default true when html is given). */
   lint?: boolean;
+  /** Mock 1C host behaviour, reactions and user steps. */
+  scenario?: Scenario;
 }
 
 export interface RunIssue {
@@ -61,6 +65,8 @@ export interface RunReport {
   pageErrors: { message: string; stack?: string }[];
   network: { blocked: string[]; failed: { url: string; error: string }[] };
   issues: RunIssue[];
+  /** Mock 1C host: configuration, assumptions, click counts and the ordered trace. */
+  host: Record<string, unknown> & { trace: unknown[] };
   lint?: Pick<LintReport, "summary"> & { findings: { featureId: string; severity: string; status: string }[] };
   screenshot?: string;
   summary: { errors: number; warnings: number; infos: number };
@@ -95,18 +101,16 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
     if (plan.script) await context.addInitScript({ content: plan.script });
 
-    // Load target and allowed origin.
-    let target = "about:blank";
+    // Allowed origin for network requests.
     let allowedOrigin: string | undefined;
+    let templatePath: string | undefined;
     if (mode === "template") {
       const file = options.file && !options.file.startsWith("<") ? resolve(options.file) : resolve("page.html");
-      const name = basename(file);
-      server = await serveDirectory(dirname(file), { [`/${name}`]: options.html! });
-      target = `${server.origin}/${encodeURIComponent(name)}`;
+      templatePath = `/${basename(file)}`;
+      server = await serveDirectory(dirname(file), { [templatePath]: options.html! });
       allowedOrigin = server.origin;
     } else if (mode === "url") {
-      target = options.url!;
-      allowedOrigin = new URL(target).origin;
+      allowedOrigin = new URL(options.url!).origin;
     }
 
     const blocked: string[] = [];
@@ -135,15 +139,15 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
     const started = Date.now();
     let domContentLoadedMs: number | null = null;
     page.once("domcontentloaded", () => (domContentLoadedMs = Date.now() - started));
-    if (mode === "generated") {
-      // Same as Playwright's setContent (document.write into about:blank): no base URL, so relative
-      // asset URLs don't resolve. That mirrors a generated HTML string. Use template mode for assets.
-      await page.setContent(options.html!, { waitUntil: "load" });
-    } else {
-      await page.goto(target, { waitUntil: "load" });
-    }
+    const host = await MockHost.attach({ context, page, profile, scenario: options.scenario, mode, server, templatePath, url: options.url, started });
+    // generated: data: URL (opaque origin, relative assets don't resolve, like a BSL-built string).
+    // template: served from 127.0.0.1 so relative assets load. url: navigate to the URL.
+    await host.load(options.html);
+    await host.idle();
     const loadMs = Date.now() - started;
+    if (options.scenario?.steps) await host.runSteps(options.scenario.steps);
     if (settleMs > 0) await page.waitForTimeout(settleMs);
+    await host.idle();
 
     const doc = await page.evaluate((eventsGlobal) => {
       const d = document;
@@ -186,6 +190,7 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
     for (const e of doc.events)
       if (e.type === "throw-on-access")
         issues.push({ id: "run.simulatedThrow", severity: "info", message: `Page accessed ${String(e.name)} (${String(e.featureId)}); the simulation threw like the target does.` });
+    issues.push(...host.issues);
     for (const id of plan.notSimulated)
       issues.push({ id: "run.notSimulated", severity: "info", message: `${id} is not working on the target but is not simulated here; the emulator is more permissive.` });
 
@@ -201,7 +206,11 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
       evidence: "simulated",
       profile: { id: profile.id, title: profile.title, provenance: profile.provenance.kind },
       browser: { engine, version: browser.version(), userAgent: doc.userAgent },
-      load: { mode, ...(options.file ? { file: options.file } : {}), url: mode === "generated" ? "about:blank (setContent)" : target },
+      load: {
+        mode,
+        ...(options.file ? { file: options.file } : {}),
+        url: mode === "generated" ? "data: URL (generated string, no base URL)" : mode === "template" ? `${allowedOrigin}${encodeURI(templatePath!)}` : options.url!,
+      },
       simulation: { enabled: !options.raw, applied: plan.applied, notSimulated: plan.notSimulated },
       document: {
         compatMode: doc.compatMode,
@@ -218,6 +227,7 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
       pageErrors,
       network: { blocked, failed },
       issues,
+      host: { ...host.summary(), trace: host.trace },
       ...(lint ? { lint } : {}),
       ...(screenshot ? { screenshot } : {}),
       summary: {

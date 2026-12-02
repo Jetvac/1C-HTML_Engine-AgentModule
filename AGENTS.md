@@ -108,7 +108,9 @@ Pass primitives or a single JSON string. Calling page functions from BSL is `not
    - `--mode template`: serves the file's folder on 127.0.0.1, so relative CSS, JS and images load.
    - `--raw`: the same run without simulations, so you can see which differences come from the simulation layer.
 
-   The emulator is a modern WebKit, not V8WebKit. It runs syntax and APIs that the target may reject, which is what the linter is for. It doesn't model the 1C bridge yet (`OnClick`, `ДокументСформирован`, BSL calls).
+   The emulator is a modern WebKit, not V8WebKit. It runs syntax and APIs that the target may reject, which is what the linter is for.
+
+   To test the bridge, add `--scenario s.json` (format: [docs/scenarios.md](docs/scenarios.md)). A mock 1C host fires `ДокументСформирован`, delivers `data-action` anchor clicks as `OnClick` (cancelling navigation for handled actions), calls page functions, writes nodes, and replaces the document, all as the scenario says. Check `report.host.trace` and the `run.*` issues. Re-run with the host options the real client hasn't pinned down: `documentComplete` (`load` / `domcontentloaded`), `replace` (`navigate` / `document-write`), `scriptClicks` and `unprovenClicks`. Your page should work under each. Initialization must be idempotent, and focus restore must survive a replacement.
 5. Report: list any `not-tested` features you relied on and the fallbacks you used. State that results from a browser or the emulator are **simulated**. Only a run inside real 1C is **measured**.
 
 ## 6. If you find a discrepancy

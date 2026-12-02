@@ -10,7 +10,8 @@ import { Linter, type LintInput } from "./lint/index.js";
 const USAGE = `Usage:
   onec-html lint <file...|-> [--profile <id|path.json>] [--format text|json] [--fail-on error|warning|never] [--kind html|css|js]
   onec-html run <file|-> [--profile <id|path.json>] [--mode generated|template] [--raw] [--screenshot out.png] [--full-page]
-                         [--browser webkit|chromium] [--settle <ms>] [--allow-network] [--format text|json] [--fail-on ...]
+                         [--scenario s.json] [--browser webkit|chromium] [--settle <ms>] [--allow-network]
+                         [--format text|json] [--fail-on ...]
   onec-html run --url <url> [same options]
   onec-html profile list [--format text|json]
   onec-html profile show [<id>] [--format text|json]
@@ -21,6 +22,9 @@ run   Loads the page in Playwright WebKit with the profile's simulations (viewpo
       includes the lint result. All run results are SIMULATED, not measured in 1C.
       Modes: generated (default; like a BSL-generated string, no base URL) or template (serves the
       file's folder on 127.0.0.1 so relative assets load). --raw turns simulations off for comparison.
+      A mock 1C host fires ДокументСформирован, turns data-action anchor clicks into OnClick,
+      and runs the --scenario: user steps (click, press, type, ...) and BSL-like reactions
+      (call page functions, patch nodes, replace the document). See docs/scenarios.md.
       Needs a browser once: npx playwright install webkit
 
 Use "-" to read from stdin. Default profile: ${DEFAULT_PROFILE}.
@@ -51,6 +55,7 @@ async function main(argv: string[]): Promise<number> {
       browser: { type: "string" },
       settle: { type: "string" },
       "allow-network": { type: "boolean" },
+      scenario: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -89,6 +94,8 @@ async function main(argv: string[]): Promise<number> {
     const html = mode === "url" ? undefined : file === "-" ? readFileSync(0, "utf8") : readFileSync(file!, "utf8");
 
     const { runPage } = await import("./emulator/index.js");
+    const { loadScenario } = await import("./emulator/scenario.js");
+    const scenario = values.scenario ? loadScenario(values.scenario) : undefined;
     const report = await runPage({
       profile: loadProfile(values.profile),
       html,
@@ -101,6 +108,7 @@ async function main(argv: string[]): Promise<number> {
       screenshot: values.screenshot,
       fullPage: values["full-page"],
       allowNetwork: values["allow-network"],
+      scenario,
     });
     console.log(format === "json" ? JSON.stringify(report, null, 2) : formatRunText(report, { color: process.stdout.isTTY }));
     return failed(report.summary, failOn) ? 1 : 0;

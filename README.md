@@ -10,6 +10,7 @@ Give your agent a link to this repository. It should start with [AGENTS.md](AGEN
 | [catalog/features.json](catalog/features.json) | Tracked features, detectors, fallbacks |
 | [profiles/](profiles/) | Measured results per platform build / client |
 | [docs/reference.md](docs/reference.md) | Engineering background and sources |
+| [docs/scenarios.md](docs/scenarios.md) | Mock 1C host scenario format |
 | [skills/1c-html/SKILL.md](skills/1c-html/SKILL.md) | Claude Code skill wrapper |
 | [src/](src/) | `onec-html` CLI, linter and emulator |
 | [fixtures/](fixtures/) | Test pages |
@@ -37,7 +38,10 @@ node dist/cli.js run page.html --screenshot page.png
 node dist/cli.js run page.html --mode template      # serve the page's folder so relative assets load
 node dist/cli.js run page.html --raw                # same run without the simulation layer
 node dist/cli.js run page.html --browser chromium   # second baseline (npx playwright install chromium)
+node dist/cli.js run fixtures/host/bridge.html --scenario fixtures/host/bridge.scenario.json --format text
 ```
+
+With `--scenario`, a mock 1C host fires `ДокументСформирован`, turns `data-action` anchor clicks into `OnClick`, and plays user steps and BSL-like reactions: page-function calls, DOM writes and document replacement. It records an ordered trace. See [docs/scenarios.md](docs/scenarios.md).
 
 `run` loads the page in Playwright WebKit with the profile's viewport and simulations, blocks requests to other hosts, and reports document mode, uncaught errors, console output, horizontal overflow, simulation events and the lint summary. Results are **simulated**: Playwright WebKit is a modern engine, not 1C's V8WebKit.
 

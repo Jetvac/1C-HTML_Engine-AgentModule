@@ -23,6 +23,11 @@ export function formatRunText(r: RunReport, options: { color?: boolean } = {}): 
     out.push(`Lint: ${l.errors} error(s), ${l.warnings} warning(s), ${l.infos} info. Run "onec-html lint" for details.`);
     for (const f of r.lint.findings.filter((f) => f.severity !== "info")) out.push(`  ${sev(f.severity)} ${f.featureId} [${f.status}]`);
   }
+  const h = r.host as { generations: number; clicks: { total: number; delivered: number; handled: number }; assumptions: string[]; trace: Record<string, unknown>[] };
+  out.push("", `Host (mock 1C): ${h.generations} document generation(s); clicks ${h.clicks.total} total, ${h.clicks.delivered} delivered to OnClick, ${h.clicks.handled} handled.`);
+  for (const a of h.assumptions) out.push(dim(`  assumption: ${a}`));
+  const bridge = h.trace.filter((e) => ["load-document", "replace-document", "DocumentComplete", "OnClick", "call", "set", "getElementById", "reaction-start", "focus"].includes(String(e.type)));
+  for (const e of bridge) out.push(`  ${dim(`${String(e.t).padStart(5)}ms g${e.generation}`)} ${describe(e)}`);
   if (r.console.length) {
     out.push("", "Console:");
     for (const c of r.console) out.push(`  [${c.type}] ${c.text}`);
@@ -30,4 +35,25 @@ export function formatRunText(r: RunReport, options: { color?: boolean } = {}): 
   if (r.screenshot) out.push("", `Screenshot: ${r.screenshot}`);
   out.push("", `${r.summary.errors} error(s), ${r.summary.warnings} warning(s), ${r.summary.infos} info. Results are simulated; confirm in real 1C.`);
   return out.join("\n");
+}
+
+function describe(e: Record<string, unknown>): string {
+  switch (e.type) {
+    case "OnClick":
+      return `OnClick action=${e.action ?? "-"} href=${e.href ?? "-"} СтандартнаяОбработка=${e.standardProcessing ? "Истина" : "Ложь"}`;
+    case "call":
+      return `call ${e.name}(${JSON.stringify(e.args)}) -> ${e.outcome}${e.outcome === "ok" ? ` ${JSON.stringify(e.value)}` : e.message ? `: ${e.message}` : ""}`;
+    case "set":
+      return `set #${e.id}.${e.property} -> ${e.outcome}`;
+    case "getElementById":
+      return `getElementById(${e.id}) -> ${e.outcome}`;
+    case "reaction-start":
+      return `reaction ${e.label}`;
+    case "focus": {
+      const el = e.element as { tag: string; id: string | null } | null;
+      return `focus ${el ? `${el.tag}${el.id ? "#" + el.id : ""}` : "(none)"}`;
+    }
+    default:
+      return String(e.type);
+  }
 }

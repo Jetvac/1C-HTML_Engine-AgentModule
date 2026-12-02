@@ -1,0 +1,31 @@
+{
+  "description": "Bridge round trip: DocumentComplete render, handled/unhandled actions, nested and scripted clicks, host DOM writes, regeneration with focus restore.",
+  "host": { "documentComplete": "load", "handledActions": ["save", "open"], "scriptClicks": "drop" },
+  "onDocumentComplete": {
+    "steps": [
+      { "call": "app.render", "args": ["{\"items\":[\"a\",\"b\"]}"] }
+    ]
+  },
+  "onClick": {
+    "save": {
+      "delayMs": 30,
+      "steps": [
+        { "setValue": { "id": "qty", "value": "$payload" } },
+        { "replaceDocument": { "file": "bridge.html" } },
+        { "call": "app.focusQty" }
+      ]
+    },
+    "open": { "steps": [ { "setInnerHTML": { "id": "list", "html": "<b>opened</b>" } } ] }
+  },
+  "steps": [
+    { "call": "app.echo", "args": [{ "$undefined": true }] },
+    { "call": "app.echo", "args": [0] },
+    { "call": "app.missing" },
+    { "click": "#open-icon" },
+    { "click": "#unknown" },
+    { "click": "#auto" },
+    { "getElementById": "nope" },
+    { "click": "#save" },
+    { "snapshot": "after save" }
+  ]
+}

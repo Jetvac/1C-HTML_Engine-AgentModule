@@ -1,0 +1,38 @@
+<html>
+<head><meta charset="utf-8"><title>bridge fixture</title></head>
+<body>
+  <div id="list">(empty)</div>
+  <input id="qty" type="text" value="1">
+  <a href="#" id="save" data-action="save" data-payload='{"id":"42","name":"Тест «кавычки» & co"}'>Сохранить</a>
+  <a href="#" id="open" data-action="open" data-payload='{"id":"7"}'><span id="open-icon">[&gt;]</span> Открыть</a>
+  <a href="#" id="unknown" data-action="unknown">?</a>
+  <a href="#" id="auto">auto</a>
+  <script>
+    var renders = 0;
+    window.app = {
+      render: function (json) {
+        var data = JSON.parse(json);
+        var list = document.getElementById("list");
+        list.textContent = "";
+        for (var i = 0; i < data.items.length; i++) {
+          var div = document.createElement("div");
+          div.textContent = data.items[i];
+          list.appendChild(div);
+        }
+        renders++;
+        return "rendered:" + renders;
+      },
+      focusQty: function () {
+        var el = document.getElementById("qty");
+        el.focus();
+        el.setSelectionRange(0, el.value.length);
+        return el.value;
+      },
+      echo: function (v) { return v === undefined ? "undefined" : typeof v + ":" + String(v); }
+    };
+    document.getElementById("auto").addEventListener("click", function () {
+      document.getElementById("save").click();
+    });
+  </script>
+</body>
+</html>

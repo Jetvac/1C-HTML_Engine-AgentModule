@@ -25,14 +25,18 @@ const TYPES: Record<string, string> = {
 
 export interface StaticServer {
   origin: string;
+  /** Serve `body` at `urlPath` instead of the file on disk. */
+  setOverride(urlPath: string, body: string): void;
   close(): Promise<void>;
 }
 
 /** Serve files under `root` on 127.0.0.1. `overrides` maps URL paths to in-memory bodies. */
-export async function serveDirectory(root: string, overrides: Record<string, string> = {}): Promise<StaticServer> {
+export async function serveDirectory(root: string, initialOverrides: Record<string, string> = {}): Promise<StaticServer> {
+  const overrides: Record<string, string> = { ...initialOverrides };
   const base = resolve(root);
   const server: Server = createServer((req, res) => {
     const urlPath = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+    res.setHeader("cache-control", "no-store");
     if (urlPath in overrides) {
       res.writeHead(200, { "content-type": TYPES[extname(urlPath).toLowerCase()] ?? "text/html; charset=utf-8" });
       res.end(overrides[urlPath]);
@@ -54,6 +58,9 @@ export async function serveDirectory(root: string, overrides: Record<string, str
   const { port } = server.address() as AddressInfo;
   return {
     origin: `http://127.0.0.1:${port}`,
+    setOverride: (urlPath, body) => {
+      overrides[urlPath] = body;
+    },
     close: () => new Promise<void>((ok) => server.close(() => ok())),
   };
 }

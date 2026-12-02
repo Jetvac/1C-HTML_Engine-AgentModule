@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { before, describe, it } from "node:test";
+import { loadProfile, packageRoot, type Profile } from "../src/data.js";
+import { clickPolicy } from "../src/emulator/host.js";
+import { runPage, type RunReport } from "../src/emulator/index.js";
+import { DEFAULT_HOST_CONFIG, loadScenario, normalizeScenario, type Scenario } from "../src/emulator/scenario.js";
+
+const profile = loadProfile();
+const fixture = (name: string) => join(packageRoot, "fixtures", "host", name);
+const bridgeHtml = readFileSync(fixture("bridge.html"), "utf8");
+const run = (scenario: Scenario, html = bridgeHtml, extra = {}) => runPage({ profile, html, scenario, settleMs: 0, lint: false, ...extra });
+const trace = (r: RunReport, type: string) => (r.host.trace as Record<string, any>[]).filter((e) => e.type === type);
+const issueIds = (r: RunReport) => r.issues.map((i) => i.id);
+
+let webkitInstalled = true;
+before(async () => {
+  const { webkit } = await import("playwright");
+  webkitInstalled = existsSync(webkit.executablePath());
+});
+const browserIt = (name: string, fn: () => Promise<void>) =>
+  it(name, async (t) => {
+    if (!webkitInstalled) return t.skip("WebKit not installed (npx playwright install webkit)");
+    await fn();
+  });
+
+describe("scenario parsing", () => {
+  it("rejects unknown keys, options and steps", () => {
+    assert.throws(() => normalizeScenario({ nope: 1 }), /Unknown scenario key/);
+    assert.throws(() => normalizeScenario({ host: { documentComplete: "later" } }), /documentComplete/);
+    assert.throws(() => normalizeScenario({ steps: [{ clik: "#a" }] }), /exactly one action/);
+    assert.throws(() => normalizeScenario({ steps: [{ click: "#a", press: "Enter" }] }), /exactly one action/);
+  });
+
+  it("resolves file paths relative to the scenario", () => {
+    const s = loadScenario(fixture("bridge.scenario.json"));
+    const step = s.onClick!.save!.steps.find((x) => "replaceDocument" in x) as { replaceDocument: { file: string } };
+    assert.equal(step.replaceDocument.file, fixture("bridge.html"));
+  });
+});
+
+describe("click policy", () => {
+  it("uses profile measurements over host config", () => {
+    const measured: Profile = {
+      ...profile,
+      features: { ...profile.features, "bridge.onClick.elementClick": { status: "pass" }, "bridge.onClick.keyboard": { status: "fail" } },
+    };
+    assert.deepEqual(clickPolicy(measured, DEFAULT_HOST_CONFIG), { keyboard: "drop", nested: "deliver", script: "deliver" });
+    assert.deepEqual(clickPolicy(profile, { ...DEFAULT_HOST_CONFIG, unprovenClicks: "drop" }), { keyboard: "drop", nested: "drop", script: "drop" });
+  });
+});
+
+describe("mock host (webkit)", { timeout: 180_000 }, () => {
+  browserIt("bridge round trip", async () => {
+    const r = await runPage({ profile, html: bridgeHtml, file: fixture("bridge.html"), scenario: loadScenario(fixture("bridge.scenario.json")), settleMs: 0 });
+    const calls = trace(r, "call").map((c) => [c.generation, c.name, c.outcome, c.value ?? null]);
+    assert.deepEqual(calls, [
+      [1, "app.render", "ok", "rendered:1"],
+      [1, "app.echo", "ok", "undefined"],
+      [1, "app.echo", "ok", "number:0"],
+      [1, "app.missing", "missing-function", null],
+      [2, "app.focusQty", "ok", "1"],
+      [2, "app.render", "ok", "rendered:1"], // fresh window after replacement: page globals reset
+    ]);
+    const onClick = trace(r, "OnClick").map((e) => [e.action, e.standardProcessing]);
+    assert.deepEqual(onClick, [["open", false], ["unknown", true], [null, true], ["save", false]]);
+    const scripted = trace(r, "click").find((c) => c.kind === "script")!;
+    assert.equal(scripted.action, "save");
+    assert.equal(scripted.delivered, false);
+    assert.equal(trace(r, "click").find((c) => c.action === "open")!.nested, true);
+    assert.equal(r.host.generations, 2);
+    assert.deepEqual(trace(r, "DocumentComplete").map((e) => e.generation), [1, 2]);
+    assert.equal(trace(r, "focus").at(-1)!.element.id, "qty");
+    for (const id of ["run.callMissingFunction", "run.unprovenClick", "run.unhandledAction", "run.hostMissingNode"]) assert.ok(issueIds(r).includes(id), id);
+    assert.equal(r.summary.errors, 1);
+  });
+
+  browserIt("DocumentComplete runs after load by default; none disables it", async () => {
+    const html = '<script>window.ready = "inline";</script>';
+    const r = await run({ onDocumentComplete: { steps: [{ call: "String", args: ["x"] }] } }, html);
+    const types = (r.host.trace as { type: string }[]).map((e) => e.type);
+    assert.ok(types.indexOf("load") >= 0 && types.indexOf("load") < types.indexOf("DocumentComplete"), types.join(","));
+    assert.equal(trace(r, "call").length, 1);
+    const none = await run({ host: { documentComplete: "none" }, onDocumentComplete: { steps: [{ call: "String" }] } }, html);
+    assert.equal(trace(none, "DocumentComplete").length, 0);
+    assert.equal(trace(none, "call").length, 0);
+  });
+
+  browserIt("delivers scripted clicks when configured, and recognises keyboard activation", async () => {
+    const r = await run({ host: { scriptClicks: "deliver" }, steps: [{ click: "#auto" }, { press: "Enter", on: "#open" }] });
+    const clicks = trace(r, "click").map((c) => [c.kind, c.action, c.delivered]);
+    assert.deepEqual(clicks, [
+      ["pointer", null, true],
+      ["script", "save", true],
+      ["keyboard", "open", true],
+    ]);
+  });
+
+  browserIt("document-write replacement keeps capturing clicks", async () => {
+    const r = await run({
+      host: { replace: "document-write" },
+      steps: [{ replaceDocument: { html: bridgeHtml } }, { click: "#open" }],
+    });
+    assert.equal(r.host.generations, 2);
+    assert.equal(trace(r, "OnClick").length, 1);
+    assert.equal(trace(r, "OnClick")[0]!.generation, 2);
+  });
+
+  browserIt("flags a reaction that lands after the document was replaced", async () => {
+    const r = await run({
+      onClick: { open: { delayMs: 150, steps: [{ setInnerHTML: { id: "list", html: "late" } }] } },
+      steps: [{ click: "#open", async: true }, { replaceDocument: { html: bridgeHtml } }, { wait: 300 }],
+    });
+    assert.ok(issueIds(r).includes("run.staleReaction"), JSON.stringify(r.issues));
+  });
+
+  browserIt("host DOM writes and lookups", async () => {
+    const r = await run({
+      steps: [
+        { setInnerHTML: { id: "list", html: "<i>x</i>" } },
+        { setClassName: { id: "list", value: "busy" } },
+        { setStyleDisplay: { id: "qty", value: "none" } },
+        { getElementById: "list" },
+        { getElementById: "qty" },
+      ],
+    });
+    const [list, qty] = trace(r, "getElementById");
+    assert.equal(list!.className, "busy");
+    assert.equal(list!.text, "x");
+    assert.equal(qty!.display, "none");
+    assert.equal(r.summary.errors + r.summary.warnings, 0, JSON.stringify(r.issues));
+  });
+
+  browserIt("works in template mode, including replacement", async () => {
+    const r = await run({ steps: [{ replaceDocument: { html: bridgeHtml.replace("(empty)", "second") } }, { getElementById: "list" }] }, bridgeHtml, {
+      mode: "template",
+      file: fixture("bridge.html"),
+    });
+    assert.equal(r.host.generations, 2);
+    assert.equal(trace(r, "getElementById")[0]!.text, "second");
+  });
+
+  browserIt("warns when a page function returns a non-primitive", async () => {
+    const r = await run({ steps: [{ call: "JSON.parse", args: ['{"a":1}'] }] });
+    assert.ok(issueIds(r).includes("run.callNonPrimitiveResult"));
+  });
+});
