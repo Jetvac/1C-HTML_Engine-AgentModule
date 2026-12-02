@@ -13,7 +13,9 @@
     "lint:page": "tsx src/cli.ts lint",
     "validate": "tsx tools/validate.ts",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "docs:build": "tsx src/cli.ts docs build",
+    "docs:check": "tsx src/cli.ts docs check"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -22,11 +24,13 @@
     "typescript": "^5.6.0"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "acorn": "^8.19.0",
     "acorn-walk": "^8.3.5",
     "parse5": "^8.1.1",
     "playwright": "^1.65.2",
-    "postcss": "^8.5.34"
+    "postcss": "^8.5.34",
+    "zod": "^4.6.7"
   },
   "bin": {
     "onec-html": "dist/cli.js"
@@ -37,6 +41,7 @@
     "profiles",
     "AGENTS.md",
     "docs",
-    "probe"
+    "probe",
+    "skills"
   ]
 }

@@ -34,7 +34,7 @@ Other builds and clients (web client, thick client, Linux/macOS, mobile, 8.5 wit
 
 ## 3. Hard rules (default profile)
 
-<!-- BEGIN constraints:win-x86-8.3.27.1508-thin (hand-maintained until `onec-html docs build` exists) -->
+<!-- BEGIN constraints:win-x86-8.3.27.1508-thin (hand-written; the generated status list below must agree with it) -->
 
 **Document**
 - HTML without a doctype gets `<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN">` from 1C, so it runs in **quirks mode** (BackCompat). `<!doctype html>` gives standards mode (CSS1Compat; use the `-standards` profile). Pick one deliberately and keep it. Layout differs between the two (see the table rule below).
@@ -63,6 +63,39 @@ Other builds and clients (web client, thick client, Linux/macOS, mobile, 8.5 wit
 - Quirks mode: document scroll lives on `body.scrollTop`. Standards mode: on `documentElement`. Use `document.scrollingElement`, or better, your own scroll container.
 
 <!-- END constraints:win-x86-8.3.27.1508-thin -->
+
+### Status list (default profile)
+
+<!-- BEGIN status:win-x86-8.3.27.1508-thin -->
+_Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](profiles/win-x86-8.3.27.1508-thin.json) by `onec-html docs build`; do not edit by hand. 18 fail, 1 degraded, 2 not-tested, 77 pass. Full table: [docs/profiles/win-x86-8.3.27.1508-thin.md](docs/profiles/win-x86-8.3.27.1508-thin.md)._
+
+**Does not work:**
+- `html.element.dialog` — <dialog> element. Instead: Positioned <div> overlay managed by your own script.
+- `css.layout.flexGap` — gap on flex containers. Instead: Margins on children (e.g. .row > * + * { margin-left: 8px }).
+- `css.table.cellDisplayBlock` — Stacking table cells by setting only td/th display:block. Instead: Also set table, tbody and tr to display:block (css.table.fullBlockReflow), or render a separate narrow layout (div list) and show one view at a time.
+- `css.table.fullBlockReflow` — Stacking a table by setting table, tbody, tr and td all to display:block. Instead: Render a separate non-table narrow layout (div list) and show one view at a time.
+- `js-api.fetch` — fetch(). Instead: Get data from the host via the bridge instead of the network.
+- `js-api.resizeObserver` — ResizeObserver. Instead: window resize event plus explicit re-measure after host updates.
+- `js-api.intersectionObserver` — IntersectionObserver
+- `js-api.customElements` — Custom elements
+- `js-syntax.optionalChaining` — Optional chaining (?.)
+- `js-syntax.nullishCoalescing` — Nullish coalescing (??)
+- `js-syntax.esModules` — <script type="module"> / import / export. Instead: One classic inline script; bundle to an IIFE.
+- `storage.localStorage` — localStorage. Instead: Keep state in the form (host-owned) and pass it in the next render payload.
+- `storage.sessionStorage` — sessionStorage. Instead: Keep state in the form (host-owned) and pass it in the next render payload.
+- `storage.cookies` — document.cookie
+- `legacy.attachEvent` — attachEvent (IE). Instead: addEventListener
+- `legacy.parentWindow` — document.parentWindow (IE). Instead: document.defaultView
+- `legacy.fireEvent` — fireEvent (IE). Instead: dispatchEvent (page side only)
+- `legacy.documentMode` — document.documentMode. Instead: document.compatMode
+
+**Degraded (use the fallback):**
+- `html.input.date` — Native <input type="date">. Instead: <input type="text"> with an explicit format (e.g. DD.MM.YYYY), a placeholder and JS/host validation.
+
+**Not tested:** `resource.externalUrl`, `bridge.onClick.keyboard`
+<!-- END status:win-x86-8.3.27.1508-thin -->
+
+Other profiles: [docs/profiles/](docs/profiles/README.md).
 
 ## 4. Talking to 1C (the bridge)
 
@@ -99,6 +132,8 @@ Value conversion (measured):
 **Lifecycle.** `ДокументСформирован` fires **after `DOMContentLoaded` and before `load`**. So inline scripts have already run, but images and other loads may not be finished. Do initialization in your inline script, and keep the host's DocumentComplete calls idempotent. Every HTML replacement is a new document and window: node references and page state from before are gone.
 
 ## 5. Workflow
+
+If the `onec-html` MCP server is connected, use its tools (`lint_html`, `run_page`, `show_profile`) instead of the CLI commands below; they take the same options and return the same JSON.
 
 1. Read the target profile (§1).
 2. Write HTML/CSS/JS following §3–4.

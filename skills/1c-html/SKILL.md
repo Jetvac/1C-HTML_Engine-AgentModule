@@ -1,11 +1,58 @@
 ---
 name: 1c-html
-description: Use when writing, reviewing or debugging HTML/CSS/JS shown in a 1C:Enterprise HTML Document Field (Поле HTML-документа), or BSL code that talks to it (Документ, ПриНажатии, ДокументСформирован). Gives the engine's measured constraints per platform build and the bridge conventions.
+description: Write, check and test HTML/CSS/JS for the 1C:Enterprise HTML Document Field (Поле HTML-документа), an old embedded WebKit with a BSL bridge. Use when a page, template (макет) or HTML string will be shown in a 1C managed form, or when BSL code talks to such a page (ПриНажатии, ДокументСформирован, Документ.defaultView).
 ---
 
 # 1C HTML Document Field
 
-1. Read `AGENTS.md` from the 1C-HTML_Engine-AgentModule repository (https://github.com/Jetvac/1C-HTML_Engine-AgentModule). Follow it as the rule set.
-2. Pick the target profile from `profiles/` (default: `win-x64-8.3.25.1286-baseline`). Treat `not-tested` features as unsupported.
-3. Check every feature the page uses against `catalog/features.json` and the profile. Apply each `fallback` where the status isn't `pass`.
-4. In your report, list the untested features you relied on. Mark browser/emulator results as simulated, not measured.
+The field is not a modern browser. Before you write the page, read the rules. Check every page with the linter, and run it in the emulator when it has scripts or bridge logic.
+
+## Tools
+
+Use whichever is available, in this order:
+
+1. **MCP tools** (server `onec-html`): `get_rules`, `lint_html`, `run_page`, `list_profiles`, `show_profile`.
+2. **CLI**: `npx -y github:Jetvac/1C-HTML_Engine-AgentModule <command>`, or `node dist/cli.js <command>` inside a clone.
+   - `lint page.html --format json` (exit 1 = errors)
+   - `run page.html --format json --screenshot page.png [--scenario s.json]` (needs `npx playwright install webkit` once)
+   - `profile list`, `profile show <id> --format json`
+3. **Rules only**: [AGENTS.md](../../AGENTS.md) in the repository.
+
+## Workflow
+
+1. **Pick a profile.** Ask which platform build and client the page targets. If nobody knows, use the default and say so. Decide on purpose whether the page has `<!doctype html>`: with no doctype, 1C adds an HTML 4.0 Transitional one and the page runs in quirks mode. With a doctype, use the `-standards` profile.
+2. **Write the page** following the rules (`get_rules` or AGENTS.md §3–4). Inline everything. Use one classic `<script>` with no `?.`, `??` or modules. Don't touch storage. Use text inputs, not `type="date"`. Use margins, not flex `gap`. Don't restack tables in quirks mode. Use `data-action` anchors and `СтандартнаяОбработка = Ложь` for the bridge.
+3. **Lint.** Fix every `error`. For each `warning`, apply the fallback or say why you didn't.
+4. **Run** when the page has scripts, layout that depends on width, or bridge calls. Use a scenario to drive clicks and BSL reactions. Check `pageErrors`, `issues`, `host.trace` and the screenshot.
+5. **Report.** List the `not-tested` features you relied on and the fallbacks you used. Say that emulator results are **simulated**: only a run inside real 1C is measured.
+
+## Status list (default profile)
+
+<!-- BEGIN status:win-x86-8.3.27.1508-thin -->
+_Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27.1508-thin.json) by `onec-html docs build`; do not edit by hand. 18 fail, 1 degraded, 2 not-tested, 77 pass. Full table: [docs/profiles/win-x86-8.3.27.1508-thin.md](../../docs/profiles/win-x86-8.3.27.1508-thin.md)._
+
+**Does not work:**
+- `html.element.dialog` — <dialog> element. Instead: Positioned <div> overlay managed by your own script.
+- `css.layout.flexGap` — gap on flex containers. Instead: Margins on children (e.g. .row > * + * { margin-left: 8px }).
+- `css.table.cellDisplayBlock` — Stacking table cells by setting only td/th display:block. Instead: Also set table, tbody and tr to display:block (css.table.fullBlockReflow), or render a separate narrow layout (div list) and show one view at a time.
+- `css.table.fullBlockReflow` — Stacking a table by setting table, tbody, tr and td all to display:block. Instead: Render a separate non-table narrow layout (div list) and show one view at a time.
+- `js-api.fetch` — fetch(). Instead: Get data from the host via the bridge instead of the network.
+- `js-api.resizeObserver` — ResizeObserver. Instead: window resize event plus explicit re-measure after host updates.
+- `js-api.intersectionObserver` — IntersectionObserver
+- `js-api.customElements` — Custom elements
+- `js-syntax.optionalChaining` — Optional chaining (?.)
+- `js-syntax.nullishCoalescing` — Nullish coalescing (??)
+- `js-syntax.esModules` — <script type="module"> / import / export. Instead: One classic inline script; bundle to an IIFE.
+- `storage.localStorage` — localStorage. Instead: Keep state in the form (host-owned) and pass it in the next render payload.
+- `storage.sessionStorage` — sessionStorage. Instead: Keep state in the form (host-owned) and pass it in the next render payload.
+- `storage.cookies` — document.cookie
+- `legacy.attachEvent` — attachEvent (IE). Instead: addEventListener
+- `legacy.parentWindow` — document.parentWindow (IE). Instead: document.defaultView
+- `legacy.fireEvent` — fireEvent (IE). Instead: dispatchEvent (page side only)
+- `legacy.documentMode` — document.documentMode. Instead: document.compatMode
+
+**Degraded (use the fallback):**
+- `html.input.date` — Native <input type="date">. Instead: <input type="text"> with an explicit format (e.g. DD.MM.YYYY), a placeholder and JS/host validation.
+
+**Not tested:** `resource.externalUrl`, `bridge.onClick.keyboard`
+<!-- END status:win-x86-8.3.27.1508-thin -->

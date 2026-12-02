@@ -99,6 +99,10 @@ Exit codes are agent-friendly (0 clean, 1 findings, 2 tool error). JSON output i
 ```
 AGENTS.md                 # entry point for agents (generated sections between markers)
 CLAUDE.md                 # one line: see AGENTS.md
+docs/profiles/            # generated per-profile tables (onec-html docs build)
+src/docs.ts               # docs generator
+src/mcp.ts                # MCP server (onec-html mcp)
+.github/workflows/ci.yml  # typecheck, validate, docs check, tests
 README.md                 # for humans
 docs/reference.md         # engineering background (was 1C_HTML_ENGINE_REFERENCE.md)
 catalog/features.json
@@ -123,7 +127,7 @@ skills/1c-html/SKILL.md   # Claude Code skill wrapper
 | **M2 — Emulator core** (done: 2026-12-02; generated + template modes, url mode without tests) | WebKit loader with 3 modes, simulation layer, screenshot + trace, `--raw` comparison. | Yes — visual and runtime check. |
 | **M3 — Mock host + bridge fixtures** (done: 2026-12-02; focus-restore and responsive-table fixtures still to add) | DocumentComplete ordering, OnClick convention, page-function calls, regeneration + focus restore fixtures. | Yes — catches lifecycle bugs. |
 | **M4 — Probe kit** (done: 2026-12-02; 8.3.27 thin client measured) | probe.html + BSL processor that emits a schema-valid profile; first fresh profile replaces the transcribed one. | Closes the loop with real 1C. |
-| **M5 — Distribution** | npm package (`npx`), Claude skill, MCP server, CI that checks generated docs. | Adoption. |
+| **M5 — Distribution** (done: 2026-12-02; `npx github:` install, Claude skill, MCP server, CI with docs check; npm registry publish not done) | npm package (`npx`), Claude skill, MCP server, CI that checks generated docs. | Adoption. |
 
 ## 6. Decisions needed
 

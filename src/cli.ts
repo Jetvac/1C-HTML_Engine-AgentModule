@@ -18,6 +18,8 @@ const USAGE = `Usage:
   onec-html probe import <report.json...> [--id <profile-id>] [--dry-run]
   onec-html profile list [--format text|json]
   onec-html profile show [<id>] [--format text|json]
+  onec-html docs build | check
+  onec-html mcp
 
 lint  Checks HTML/CSS/JS statically for features the target 1C HTML Document Field does not support.
 run   Loads the page in Playwright WebKit with the profile's simulations (viewport, storage throwing,
@@ -32,6 +34,10 @@ run   Loads the page in Playwright WebKit with the profile's simulations (viewpo
 
 probe Builds and runs the 1C probe (an external data processor hosting a self-checking page) and imports
       its report as profiles. Needs 1C:Enterprise on this machine for build/run. See docs/probe.md.
+
+docs  Regenerates docs/profiles/*.md and the status blocks in AGENTS.md and skills/1c-html/SKILL.md from the
+      profiles. "check" writes nothing and exits 1 if anything is stale.
+mcp   Runs an MCP server on stdio with the tools lint_html, run_page, list_profiles and show_profile.
 
 Use "-" to read from stdin. Default profile: ${DEFAULT_PROFILE}.
 Output is text on a terminal and JSON otherwise.
@@ -199,6 +205,31 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     throw new UsageError("profile needs list or show");
+  }
+
+  if (command === "docs") {
+    const [sub] = rest;
+    if (sub !== "build" && sub !== "check") throw new UsageError("docs needs build or check");
+    const { buildDocs } = await import("./docs.js");
+    const result = buildDocs({ write: sub === "build" });
+    for (const o of result.orphaned) console.error(`warning: ${o} belongs to no profile`);
+    const list = result.changed.map((f) => `\n  ${f}`).join("");
+    if (sub === "build") {
+      console.log(result.changed.length ? `Updated:${list}` : "Docs are up to date.");
+      return 0;
+    }
+    if (!result.changed.length) {
+      console.log("Docs are up to date.");
+      return 0;
+    }
+    console.log(`Stale (run: onec-html docs build):${list}`);
+    return 1;
+  }
+
+  if (command === "mcp") {
+    const { serveMcp } = await import("./mcp.js");
+    await serveMcp();
+    return 0;
   }
 
   throw new UsageError(`Unknown command ${command}`);

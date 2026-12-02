@@ -1,6 +1,6 @@
 # 1C-HTML_Engine-AgentModule
 
-Constraints, and later a linter and an emulator, for HTML shown in the **1C:Enterprise HTML Document Field** (`Поле HTML-документа`), built so AI agents can follow them.
+Constraints, a linter, an emulator and a probe for HTML shown in the **1C:Enterprise HTML Document Field** (`Поле HTML-документа`), built so AI agents can follow them.
 
 Give your agent a link to this repository. It should start with [AGENTS.md](AGENTS.md).
 
@@ -9,6 +9,7 @@ Give your agent a link to this repository. It should start with [AGENTS.md](AGEN
 | [AGENTS.md](AGENTS.md) | Rules and workflow for agents |
 | [catalog/features.json](catalog/features.json) | Tracked features, detectors, fallbacks |
 | [profiles/](profiles/) | Measured results per platform build / client |
+| [docs/profiles/](docs/profiles/README.md) | The same profiles as readable tables (generated) |
 | [docs/reference.md](docs/reference.md) | Engineering background and sources |
 | [docs/scenarios.md](docs/scenarios.md) | Mock 1C host scenario format |
 | [docs/probe.md](docs/probe.md) | Measuring a real 1C client with the probe |
@@ -58,10 +59,26 @@ node dist/cli.js probe import build/probe/report-auto.json build/probe/report-ma
 
 This writes measured profiles to `profiles/`. The default profile, `win-x86-8.3.27.1508-thin`, was produced this way. See [docs/probe.md](docs/probe.md).
 
+## Using it from an agent
+
+**MCP server.** `onec-html mcp` serves the tools `get_rules`, `lint_html`, `run_page` (with an inline screenshot), `list_profiles` and `show_profile` on stdio. For Claude Code:
+
+```
+claude mcp add onec-html -- npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp
+```
+
+Other clients take the same command (`npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp`). For `run_page`, install WebKit once with `npx playwright install webkit`.
+
+**Claude Code skill.** Copy [skills/1c-html/](skills/1c-html/) into `.claude/skills/` of your project (or `~/.claude/skills/`). The skill tells the agent when and how to use the tools above.
+
+**Without either.** Point the agent at [AGENTS.md](AGENTS.md) and let it run the CLI.
+
 ## Development
 
 ```
-npm test           # linter tests (node:test)
-npm run validate   # catalog/profile schema and consistency
+npm test             # node:test (WebKit tests skip if WebKit is not installed)
+npm run validate     # catalog/profile schema and consistency
 npm run typecheck
+npm run docs:build   # regenerate docs/profiles/ and the status blocks after changing a profile
+npm run docs:check   # CI: fails if generated docs are stale
 ```
