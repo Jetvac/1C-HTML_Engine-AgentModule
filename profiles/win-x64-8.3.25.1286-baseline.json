@@ -1,0 +1,79 @@
+{
+  "$schema": "./schema.json",
+  "id": "win-x64-8.3.25.1286-baseline",
+  "title": "Windows x64, platform 8.3.25.1286, V8WebKit (client kind not recorded)",
+  "catalogVersion": 1,
+  "target": {
+    "platform": "8.3.25.1286",
+    "client": "unknown",
+    "os": "windows-x64",
+    "renderer": "V8WebKit (bundled WebKit)",
+    "userAgent": "... AppleWebKit/605.1 ... V8WebKit (tokens only; full string not recorded)",
+    "compatibilityMode": "unknown",
+    "source": "unknown",
+    "doctype": "unknown",
+    "compatMode": "BackCompat",
+    "viewport": { "width": 641, "height": 759 },
+    "locale": "unknown"
+  },
+  "provenance": {
+    "kind": "transcribed",
+    "notes": "Hand-transcribed from the anonymized diagnostic summary in docs/reference.md ('Observed baseline'). The transcript had paste artifacts. Replace with a probe-run profile before treating it as a golden fixture. document.documentMode was reported as null."
+  },
+  "features": {
+    "html.doctype.standards":        { "status": "not-tested", "evidence": "Probe document reported compatMode=BackCompat; whether <!doctype html> gives CSS1Compat was not checked." },
+    "html.input.date":               { "status": "degraded", "evidence": "input requested as type=date reported .type === 'text'", "simulate": { "downgradeInputType": "text" } },
+    "html.input.number":             { "status": "pass", "scope": "type recognition only", "evidence": ".type === 'number'" },
+    "html.attr.placeholder":         { "status": "pass" },
+    "html.attr.readonly":            { "status": "pass" },
+    "html.attr.maxlength":           { "status": "pass" },
+    "html.select.disabled":          { "status": "pass", "evidence": "Disabled styling: lowered opacity and a -webkit-text-fill-color." },
+
+    "css.layout.flexbox":            { "status": "pass", "scope": "basic layout probe" },
+    "css.layout.grid":               { "status": "pass", "scope": "basic layout probe" },
+    "css.layout.inlineBlock":        { "status": "pass", "scope": "basic layout probe" },
+    "css.boxSizing":                 { "status": "pass", "evidence": "border-box fixture measured offsetWidth = 100 CSS px" },
+    "css.borderRadius":              { "status": "pass", "scope": "property probe only; paint not verified" },
+    "css.table.cellDisplayBlock":    { "status": "fail", "evidence": "Setting cell display:block left cells side by side with identical bounding rects before and after. Cause (rule not applied vs. layout not produced) not isolated." },
+    "css.mediaQuery.width":          { "status": "pass", "evidence": "Width queries at 590/720/1040/1240/1550 px matched at sampled widths 20 px below and above; exact boundaries not tested." },
+
+    "js-api.querySelector":          { "status": "pass" },
+    "js-api.addEventListener":       { "status": "pass" },
+    "js-api.dispatchEvent":          { "status": "pass", "scope": "page-side listeners only" },
+    "js-api.json":                   { "status": "pass" },
+    "js-api.requestAnimationFrame":  { "status": "pass" },
+    "js-api.matchMedia":             { "status": "pass" },
+    "js-api.getComputedStyle":       { "status": "pass" },
+    "js-api.classList":              { "status": "pass" },
+    "js-api.dataset":                { "status": "pass" },
+    "js-api.getElementsByClassName": { "status": "pass" },
+    "js-api.getBoundingClientRect":  { "status": "pass" },
+    "js-api.textContent":            { "status": "pass" },
+    "js-api.insertAdjacentHTML":     { "status": "pass" },
+    "js-api.innerHTML.tbody":        { "status": "pass" },
+
+    "layout.viewport":               { "status": "pass", "evidence": "Initial field viewport 641 x 759 CSS px" },
+    "layout.scroll.container":       { "status": "pass", "evidence": "overflow container reached scrollTop=100 with clientHeight=50, scrollHeight=300" },
+    "layout.scroll.bodyIsRootScroller": { "status": "pass", "evidence": "Document scroll gave body.scrollTop=200, documentElement.scrollTop=0 (consistent with BackCompat)" },
+    "layout.position.fixed":         { "status": "pass", "evidence": "Fixed element stayed at top 10 px while scrolling; transformed ancestors not tested" },
+
+    "storage.localStorage":          { "status": "fail", "evidence": "Access threw 'The operation is insecure.'", "simulate": { "throw": "SecurityError", "message": "The operation is insecure." } },
+    "storage.sessionStorage":        { "status": "fail", "evidence": "Access threw 'The operation is insecure.'", "simulate": { "throw": "SecurityError", "message": "The operation is insecure." } },
+    "storage.windowName":            { "status": "pass", "scope": "access only; lifetime across document replacement not tested" },
+
+    "resource.svg.inline":           { "status": "pass" },
+    "resource.svg.cssDataUri":       { "status": "pass" },
+    "resource.img.dataUri":          { "status": "pass" },
+
+    "host.dom.getElementById":       { "status": "pass" },
+    "host.dom.innerHTML":            { "status": "pass", "scope": "div.innerHTML and tbody.innerHTML writes" },
+    "host.dom.inputValue":           { "status": "pass" },
+    "host.dom.className":            { "status": "pass" },
+    "host.dom.styleDisplay":         { "status": "pass" },
+    "host.dom.geometryRead":         { "status": "pass" },
+    "host.dom.scrollRead":           { "status": "pass" },
+
+    "legacy.attachEvent":            { "status": "fail", "evidence": "attachEvent absent", "simulate": { "absent": true } },
+    "legacy.documentMode":           { "status": "fail", "evidence": "document.documentMode reported null" }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Jetvac/1C-HTML_Engine-AgentModule/profiles/schema.json",
+  "title": "1C HTML field target profile",
+  "type": "object",
+  "required": ["id", "title", "target", "provenance", "features"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$" },
+    "title": { "type": "string" },
+    "catalogVersion": { "type": "integer", "minimum": 1 },
+    "target": {
+      "type": "object",
+      "required": ["platform", "client", "os", "renderer", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "platform": { "type": "string", "description": "Platform build, e.g. 8.3.25.1286, or 'unknown'." },
+        "client": { "enum": ["thin", "thick", "web", "mobile-client", "mobile-platform", "unknown"] },
+        "os": { "type": "string" },
+        "renderer": { "type": "string" },
+        "userAgent": { "type": "string" },
+        "compatibilityMode": { "type": "string" },
+        "source": { "enum": ["generated-string", "template", "url", "unknown"] },
+        "doctype": { "type": "string", "description": "Doctype of the probe document; 'none' if absent; 'unknown' if not recorded." },
+        "compatMode": { "enum": ["BackCompat", "CSS1Compat", "unknown"] },
+        "viewport": {
+          "type": "object",
+          "required": ["width", "height"],
+          "properties": { "width": { "type": "number" }, "height": { "type": "number" }, "devicePixelRatio": { "type": "number" }, "zoom": { "type": "number" } }
+        },
+        "locale": { "type": "string" }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["probe-run", "transcribed", "derived"], "description": "probe-run: produced by the probe kit. transcribed: copied by hand from an earlier report. derived: inferred from another profile." },
+        "date": { "type": "string" },
+        "probeVersion": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "features": {
+      "type": "object",
+      "description": "Keys are catalog feature IDs. Features missing here are treated as not-tested.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["status"],
+        "additionalProperties": false,
+        "properties": {
+          "status": { "enum": ["pass", "fail", "degraded", "not-tested", "blocked-by-host"] },
+          "evidence": { "type": "string", "description": "Raw observation: message, measured values." },
+          "scope": { "type": "string", "description": "What exactly was checked, when narrower than the feature title (e.g. 'presence only')." },
+          "simulate": { "type": "object", "description": "Emulator hints for this feature (e.g. {\"throw\": \"SecurityError\"})." }
+        }
+      }
+    }
+  }
+}
