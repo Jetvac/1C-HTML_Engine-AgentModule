@@ -4,9 +4,15 @@
   "private": true,
   "description": "Constraints, linter and emulator for the 1C:Enterprise HTML Document Field, for AI agents and humans.",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
+    "lint:page": "tsx src/cli.ts lint",
     "validate": "tsx tools/validate.ts",
+    "test": "node --import tsx --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
@@ -14,5 +20,21 @@
     "ajv": "^8.17.1",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
-  }
+  },
+  "dependencies": {
+    "acorn": "^8.19.0",
+    "acorn-walk": "^8.3.5",
+    "parse5": "^8.1.1",
+    "postcss": "^8.5.34"
+  },
+  "bin": {
+    "onec-html": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "catalog",
+    "profiles",
+    "AGENTS.md",
+    "docs"
+  ]
 }

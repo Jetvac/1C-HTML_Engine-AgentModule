@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+<style>
+  :root { --gap: 8px; }
+  .row { display: flex; gap: var(--gap); }
+  @media (max-width: 590px) { td { display: block; } }
+  .head { position: sticky; top: 0; }
+</style>
+<script type="module">
+  import { x } from "./x.js";
+</script>
+</head>
+<body>
+  <input type="date" id="d">
+  <table><tr><td style="display:block">cell</td></tr></table>
+  <img src="https://example.com/logo.png">
+  <button onclick="el.attachEvent('onclick', f)">old</button>
+  <script>
+    const items = [1, 2, 3];
+    const total = items.map((n) => n * 2);
+    localStorage.setItem("k", "v");
+    try { sessionStorage.getItem("k"); } catch (e) {}
+    if (typeof fetch !== "undefined") { fetch("/x"); }
+    if (window.localStorage) { }
+    var name = user?.name ?? "";
+    document.getElementById("b").click();
+  </script>
+  <script>
+    var broken = ;
+  </script>
+</body>
+</html>

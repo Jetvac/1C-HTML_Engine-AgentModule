@@ -33,6 +33,7 @@
               }
             }
           },
+          "documented": { "type": "boolean", "description": "1C documents this behaviour for at least one client. A not-tested status then means 'documented, not measured here' rather than 'assume unsupported'." },
           "fallback": { "type": "string" },
           "notes": { "type": "string" }
         }

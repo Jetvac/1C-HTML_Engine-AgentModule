@@ -11,11 +11,28 @@ Give your agent a link to this repository. It should start with [AGENTS.md](AGEN
 | [profiles/](profiles/) | Measured results per platform build / client |
 | [docs/reference.md](docs/reference.md) | Engineering background and sources |
 | [skills/1c-html/SKILL.md](skills/1c-html/SKILL.md) | Claude Code skill wrapper |
+| [src/](src/) | `onec-html` CLI and linter |
+| [fixtures/](fixtures/) | Test pages |
 | [PLAN.md](PLAN.md) | Roadmap |
 
-Validate the data (Node 20+):
+## Linter
+
+Requires Node 20+.
 
 ```
-npm install
-npm run validate
+npm install                       # also builds dist/
+node dist/cli.js lint page.html   # text on a terminal, JSON when piped
+node dist/cli.js lint page.html --profile win-x64-8.3.25.1286-baseline --format json --fail-on warning
+node dist/cli.js profile list
+node dist/cli.js profile show
+```
+
+Severity: `fail` → error; `degraded` / `not-tested` → warning; any non-`pass` JS syntax → error, because a parse failure kills the whole script. A use inside `try { }` or a feature check drops one level. For APIs whose access itself throws (storage), only `try` counts. Features 1C documents but that haven't been measured are reported as info.
+
+## Development
+
+```
+npm test           # linter tests (node:test)
+npm run validate   # catalog/profile schema and consistency
+npm run typecheck
 ```

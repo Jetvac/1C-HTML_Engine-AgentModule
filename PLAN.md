@@ -104,9 +104,10 @@ docs/reference.md         # engineering background (was 1C_HTML_ENGINE_REFERENCE
 catalog/features.json
 profiles/schema.json
 profiles/win-x64-8.3.25.1286-baseline.json
-packages/cli/             # lint + run + profile + docs commands (TypeScript)
-packages/emulator/        # Playwright harness, simulation layer, mock host
-packages/linter/
+src/cli.ts                # onec-html command: lint, profile (run, docs later)
+src/lint/                 # static linter (parse5, postcss, acorn)
+src/emulator/             # Playwright harness, simulation layer, mock host (M2-M3)
+test/
 probe/page/probe.html     # self-reporting probe page
 probe/1c/                 # BSL module / .epf source + instructions
 fixtures/                 # acceptance fixtures + expected results
@@ -117,8 +118,8 @@ skills/1c-html/SKILL.md   # Claude Code skill wrapper
 
 | Milestone | Deliverable | Useful on its own? |
 |---|---|---|
-| **M0 — Instructions** | `AGENTS.md` with hand-written rules from the reference, feature catalog v0, baseline profile transcribed. | Yes — agents already write safer HTML. |
-| **M1 — Linter** | `onec-html lint` with ~30 high-value detectors (storage, date input, modern syntax, table display tricks, `attachEvent`/`parentWindow`, external URLs, missing doctype decisions). | Yes — cheap, no browser needed. |
+| **M0 — Instructions** (done: 2026-12-02) | `AGENTS.md` with hand-written rules from the reference, feature catalog v0, baseline profile transcribed. | Yes — agents already write safer HTML. |
+| **M1 — Linter** (done: 2026-12-02) | `onec-html lint` with ~30 high-value detectors (storage, date input, modern syntax, table display tricks, `attachEvent`/`parentWindow`, external URLs, missing doctype decisions). | Yes — cheap, no browser needed. |
 | **M2 — Emulator core** | WebKit loader with 3 modes, simulation layer, screenshot + trace, `--raw` comparison. | Yes — visual and runtime check. |
 | **M3 — Mock host + bridge fixtures** | DocumentComplete ordering, OnClick convention, page-function calls, regeneration + focus restore fixtures. | Yes — catches lifecycle bugs. |
 | **M4 — Probe kit** | probe.html + BSL processor that emits a schema-valid profile; first fresh profile replaces the transcribed one. | Closes the loop with real 1C. |

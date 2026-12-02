@@ -26,7 +26,7 @@ Ask the developer which platform build and client kind (thin, thick, web, mobile
 | `degraded` | Don't rely on the native behaviour; use the catalog `fallback`. |
 | `fail` | Don't use it. Use the `fallback`. Guard any unavoidable access with `try/catch`. |
 | `blocked-by-host` | Don't use it; the host prevents it. |
-| `not-tested` (or missing from the profile) | **Assume unsupported.** Use the fallback, or feature-detect at runtime *and* ship the fallback. Never let an untested feature break the page. For `js-syntax.*` there is no runtime detection: one unparseable construct kills the whole `<script>`, so avoid it. |
+| `not-tested` (or missing from the profile) | If the catalog marks the feature `documented` (1C describes it), use it and verify in a real client. Otherwise **assume unsupported**. Use the fallback, or feature-detect at runtime *and* ship the fallback. Never let an untested feature break the page. For `js-syntax.*` there is no runtime detection: one unparseable construct kills the whole `<script>`, so avoid it. |
 
 ## 3. Hard rules (default profile)
 
@@ -91,7 +91,13 @@ Pass primitives or a single JSON string. Calling page functions from BSL is `not
 
 1. Read the target profile (§1).
 2. Write HTML/CSS/JS following §3–4.
-3. Check it: *(planned)* `npx onec-html lint page.html --profile <id> --format json`. Until then, review the page against `catalog/features.json`: for each feature you use, look up its status in the profile.
+3. Check it with the linter:
+   ```
+   git clone https://github.com/Jetvac/1C-HTML_Engine-AgentModule && cd 1C-HTML_Engine-AgentModule
+   npm install
+   node dist/cli.js lint path/to/page.html --profile <id> --format json
+   ```
+   You can also pipe generated HTML in: `... | node dist/cli.js lint - --format json`. Linked local `<script src>` and `<link rel=stylesheet>` files are checked too. Exit code `1` means at least one `error`. Use `--fail-on warning` to be strict. Fix every `error`. For each `warning`, apply the `fallback` or explain why you didn't. `info` covers guarded uses, plus behaviour 1C documents that hasn't been measured here; mention these in your report. The linter only sees what is in the file. Bridge timing, layout results and HTML that BSL assembles at runtime still need a run (step 4) or a real 1C check.
 4. Run it: *(planned)* `npx onec-html run page.html --profile <id>`. This loads the page in WebKit with the profile's simulations (viewport, storage throwing, date downgrade, mock 1C host).
 5. Report: list any `not-tested` features you relied on and the fallbacks you used. State that results from a browser or the emulator are **simulated**. Only a run inside real 1C is **measured**.
 

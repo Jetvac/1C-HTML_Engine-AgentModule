@@ -1,0 +1,33 @@
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  .row { display: flex; }
+  .row > * + * { margin-left: 8px; }
+  .list { overflow: auto; height: 300px; box-sizing: border-box; }
+  @media (max-width: 720px) { .wide { display: none; } }
+</style>
+</head>
+<body>
+  <div class="row">
+    <input type="text" id="date" placeholder="ДД.ММ.ГГГГ" maxlength="10">
+    <a href="#" class="cmd" data-action="save" data-payload='{"id":"42"}'>Сохранить</a>
+  </div>
+  <div class="list" id="list"></div>
+  <script>
+    var app = {
+      render: function (json) {
+        var data = JSON.parse(json);
+        var list = document.getElementById("list");
+        list.textContent = "";
+        for (var i = 0; i < data.items.length; i++) {
+          list.insertAdjacentHTML("beforeend", "<div class=\"item\"></div>");
+          list.lastChild.textContent = data.items[i].name;
+        }
+        return "ok";
+      }
+    };
+    window.app = app;
+  </script>
+</body>
+</html>
