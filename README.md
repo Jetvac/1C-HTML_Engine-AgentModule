@@ -36,17 +36,17 @@ Severity: `fail` → error; `degraded` / `not-tested` → warning; any non-`pass
 ## Emulator
 
 ```
-npx playwright install webkit                       # once, about 60 MB
+node dist/cli.js install-browser                    # once, about 60 MB (the WebKit build this package needs)
 node dist/cli.js run page.html --screenshot page.png
 node dist/cli.js run page.html --mode template      # serve the page's folder so relative assets load
 node dist/cli.js run page.html --raw                # same run without the simulation layer
-node dist/cli.js run page.html --browser chromium   # second baseline (npx playwright install chromium)
+node dist/cli.js run page.html --browser chromium   # second baseline (install-browser chromium)
 node dist/cli.js run fixtures/host/bridge.html --scenario fixtures/host/bridge.scenario.json --format text
 ```
 
 With `--scenario`, a mock 1C host fires `ДокументСформирован`, turns `data-action` anchor clicks into `OnClick`, and plays user steps and BSL-like reactions: page-function calls, DOM writes and document replacement. It records an ordered trace. See [docs/scenarios.md](docs/scenarios.md).
 
-`run` loads the page in Playwright WebKit with the profile's viewport and simulations, blocks requests to other hosts, and reports document mode, uncaught errors, console output, horizontal overflow, simulation events and the lint summary. Results are **simulated**: Playwright WebKit is a modern engine, not 1C's V8WebKit.
+`run` loads the page in Playwright WebKit in a 641×759 field (`--viewport 480x700` for another size) with the profile's simulations, blocks requests to other hosts, and reports document mode, uncaught errors, console output, horizontal overflow, simulation events and the lint summary. Results are **simulated**: Playwright WebKit is a modern engine, not 1C's V8WebKit.
 
 ## Probe (measuring real 1C)
 
@@ -67,7 +67,7 @@ This writes measured profiles to `profiles/`. The default profile, `win-x86-8.3.
 claude mcp add onec-html -- npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp
 ```
 
-Other clients take the same command (`npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp`). For `run_page`, install WebKit once with `npx playwright install webkit`.
+Other clients take the same command (`npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp`). For `run_page`, install WebKit once with `npx -y github:Jetvac/1C-HTML_Engine-AgentModule install-browser`.
 
 **Claude Code skill.** Copy [skills/1c-html/](skills/1c-html/) into `.claude/skills/` of your project (or `~/.claude/skills/`). The skill tells the agent when and how to use the tools above.
 

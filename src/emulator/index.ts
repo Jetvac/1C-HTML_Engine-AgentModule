@@ -6,11 +6,20 @@ import type { Profile } from "../data.js";
 import { Linter, type LintReport } from "../lint/index.js";
 import { fillPlaceholders } from "../lint/placeholders.js";
 import { MockHost } from "./host.js";
-import type { Scenario } from "./scenario.js";
+import { parseViewport, type Scenario } from "./scenario.js";
 import { serveDirectory, type StaticServer } from "./server.js";
 import { EVENTS_GLOBAL, planSimulation, type AppliedSimulation } from "./simulation.js";
 
 export type LoadMode = "generated" | "template" | "url";
+
+/**
+ * Default field size. A profile's target.viewport is the size of the field in the form the probe ran in,
+ * not a property of the platform, so it is recorded but not used. Test the widths your form really has.
+ */
+export const DEFAULT_VIEWPORT = { width: 641, height: 759 };
+
+/** Simulation gaps that matter for layout get a warning instead of an info line. */
+const LAYOUT_GAPS = new Set(["css.table.cellDisplayBlock", "css.table.fullBlockReflow", "css.layout.flexGap"]);
 export type Engine = "webkit" | "chromium";
 
 export interface RunOptions {
@@ -36,6 +45,8 @@ export interface RunOptions {
   lint?: boolean;
   /** Mock 1C host behaviour, reactions and user steps. */
   scenario?: Scenario;
+  /** Field size: "480x700", "480" or {width, height}. Default 641x759. */
+  viewport?: string | { width: number; height?: number };
 }
 
 export interface RunIssue {
@@ -55,7 +66,7 @@ export interface RunReport {
     compatMode: string;
     doctype: string;
     title: string;
-    viewport: { innerWidth: number; innerHeight: number; devicePixelRatio: number };
+    viewport: { innerWidth: number; innerHeight: number; devicePixelRatio: number; source: string };
     scrollingElement: string | null;
     content: { scrollWidth: number; scrollHeight: number };
     horizontalOverflow: boolean;
@@ -80,7 +91,7 @@ async function launch(engine: Engine): Promise<Browser> {
   } catch (err) {
     const msg = (err as Error).message;
     if (/Executable doesn't exist|browserType\.launch/i.test(msg) && /install/i.test(msg))
-      throw new Error(`The ${engine} browser is not installed. Run: npx playwright install ${engine}`);
+      throw new Error(`The ${engine} browser is not installed. Run: onec-html install-browser${engine === "webkit" ? "" : " " + engine} (installs the version this package's Playwright needs)`);
     throw err;
   }
 }
@@ -96,7 +107,8 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
   const pageHtml = filled?.text;
   if (mode === "url" && !options.url) throw new Error("Mode url needs a URL");
 
-  const viewport = profile.target.viewport ?? { width: 641, height: 759 };
+  const viewport = options.viewport ? parseViewport(options.viewport, DEFAULT_VIEWPORT) : DEFAULT_VIEWPORT;
+  const viewportSource = options.viewport ? "option" : "default (641x759; set it with --viewport)";
   const plan = options.raw ? { script: "", applied: [], notSimulated: [] } : planSimulation(profile);
 
   let server: StaticServer | undefined;
@@ -176,6 +188,16 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
       await page.screenshot({ path: screenshot, fullPage: options.fullPage ?? false });
     }
 
+    let lintReport: LintReport | undefined;
+    // Lint whenever there is source: the run uses it to tell which unsimulated features the page uses.
+    if (options.html !== undefined)
+      lintReport = new Linter(profile).lint([{ file: options.file ?? "<stdin>", text: options.html, kind: "html" }]);
+    const lint: RunReport["lint"] = !lintReport || options.lint === false ? undefined : {
+      summary: lintReport.summary,
+      findings: lintReport.findings.map((f) => ({ featureId: f.featureId, severity: f.severity, status: f.status })),
+    };
+    const used = new Set(lintReport?.findings.map((f) => f.featureId) ?? []);
+
     const horizontalOverflow = doc.content.scrollWidth > doc.viewport.innerWidth;
     const issues: RunIssue[] = [];
     for (const e of pageErrors) issues.push({ id: "run.pageError", severity: "error", message: `Uncaught error: ${e.message}` });
@@ -196,13 +218,17 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
         issues.push({ id: "run.simulatedThrow", severity: "info", message: `Page accessed ${String(e.name)} (${String(e.featureId)}); the simulation threw like the target does.` });
     issues.push(...host.issues);
     if (filled?.count) issues.push({ id: "run.templatePlaceholders", severity: "info", message: `${filled.count} template placeholder(s) (${filled.names.slice(0, 8).join(", ")}) were filled with 0 before loading.` });
-    for (const id of plan.notSimulated)
-      issues.push({ id: "run.notSimulated", severity: "info", message: `${id} is not working on the target but is not simulated here; the emulator is more permissive.` });
-
-    let lint: RunReport["lint"];
-    if (options.html !== undefined && options.lint !== false) {
-      const report = new Linter(profile).lint([{ file: options.file ?? "<stdin>", text: options.html, kind: "html" }]);
-      lint = { summary: report.summary, findings: report.findings.map((f) => ({ featureId: f.featureId, severity: f.severity, status: f.status })) };
+    // Only for features the page uses (all of them when there is no source to lint, e.g. url mode).
+    for (const id of plan.notSimulated) {
+      if (lintReport && !used.has(id)) continue;
+      const layout = LAYOUT_GAPS.has(id);
+      issues.push({
+        id: "run.notSimulated",
+        severity: layout ? "warning" : "info",
+        message: layout
+          ? `The page uses ${id}, which does not work on the target, but this emulator renders it like a modern browser. Screenshots here will look right where 1C won't.`
+          : `The page uses ${id}, which does not work on the target but is not simulated here; the emulator is more permissive.`,
+      });
     }
 
     const all = [...issues.map((i) => i.severity), ...(lint ? [...Array(lint.summary.errors).fill("error"), ...Array(lint.summary.warnings).fill("warning")] : [])];
@@ -221,7 +247,7 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
         compatMode: doc.compatMode,
         doctype: doc.doctype,
         title: doc.title,
-        viewport: doc.viewport,
+        viewport: { ...doc.viewport, source: viewportSource },
         scrollingElement: doc.scrollingElement,
         content: doc.content,
         horizontalOverflow,

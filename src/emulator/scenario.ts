@@ -38,19 +38,23 @@ export const DEFAULT_HOST_CONFIG: HostConfig = {
 
 /**
  * One step. Exactly one action key per object.
- * User actions (Playwright input, trusted events): click, press, type, focus.
+ * User actions (Playwright input, trusted events): click, press, type, fill, focus, scroll.
  * Page-script actions (untrusted events): scriptClick, dispatchClick.
  * Host (BSL) actions: call, getElementById, setInnerHTML, setValue, setClassName, setStyleDisplay, replaceDocument.
- * Utility: wait, snapshot, screenshot.
+ * Utility: wait, snapshot, screenshot, resize.
+ * Add "as": "name" to keep the step's result (a call's return value, a node snapshot); later steps and
+ * reactions use it as the string "$name". Initial values come from the scenario's "vars".
  * Add "async": true to a top-level step to go on without waiting for the host reactions it triggers
  * (the user acts while the "server" is still busy).
  */
-export type Step = StepAction & { async?: boolean };
+export type Step = StepAction & { async?: boolean; as?: string };
 
 export type StepAction =
   | { click: string }
   | { press: string; on?: string }
   | { type: string; into: string }
+  | { fill: string; into: string }
+  | { scroll: string; top?: number; left?: number }
   | { focus: string }
   | { scriptClick: string }
   | { dispatchClick: string }
@@ -63,12 +67,13 @@ export type StepAction =
   | { replaceDocument: { html?: string; file?: string } }
   | { wait: number }
   | { snapshot: string }
-  | { screenshot: string };
+  | { screenshot: string }
+  | { resize: string | { width: number; height?: number } };
 
 export const STEP_KINDS = [
-  "click", "press", "type", "focus", "scriptClick", "dispatchClick",
+  "click", "press", "type", "fill", "focus", "scroll", "scriptClick", "dispatchClick",
   "call", "getElementById", "setInnerHTML", "setValue", "setClassName", "setStyleDisplay", "replaceDocument",
-  "wait", "snapshot", "screenshot",
+  "wait", "snapshot", "screenshot", "resize",
 ] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
 
@@ -87,6 +92,8 @@ export interface Scenario {
    * In reaction steps the strings "$action", "$payload" and "$href" are replaced with the event's values.
    */
   onClick?: Record<string, Reaction>;
+  /** Initial values for "$name" references; steps with "as" overwrite them. */
+  vars?: Record<string, unknown>;
   /** What the user does after the first document is ready. */
   steps?: Step[];
 }
@@ -113,7 +120,7 @@ function checkSteps(steps: unknown, where: string): void {
 export function normalizeScenario(raw: unknown, baseDir = process.cwd()): Scenario {
   if (!raw || typeof raw !== "object") throw new Error("Scenario must be a JSON object");
   const s = raw as Scenario;
-  const allowed = new Set(["host", "onDocumentComplete", "onClick", "steps", "$schema", "description"]);
+  const allowed = new Set(["host", "onDocumentComplete", "onClick", "steps", "vars", "$schema", "description"]);
   for (const k of Object.keys(s)) if (!allowed.has(k)) throw new Error(`Unknown scenario key "${k}"`);
   if (s.host) {
     const h = s.host;
@@ -139,8 +146,10 @@ export function normalizeScenario(raw: unknown, baseDir = process.cwd()): Scenar
       if ("screenshot" in step) return { screenshot: resolve(baseDir, step.screenshot) };
       return step;
     });
+  if (s.vars !== undefined && (typeof s.vars !== "object" || s.vars === null || Array.isArray(s.vars))) throw new Error("vars must be an object");
   return {
     host: s.host,
+    vars: s.vars,
     steps: fix(s.steps),
     onDocumentComplete: s.onDocumentComplete && { ...s.onDocumentComplete, steps: fix(s.onDocumentComplete.steps)! },
     onClick: s.onClick && Object.fromEntries(Object.entries(s.onClick).map(([k, r]) => [k, { ...r, steps: fix(r.steps)! }])),
@@ -149,4 +158,22 @@ export function normalizeScenario(raw: unknown, baseDir = process.cwd()): Scenar
 
 export function loadScenario(path: string): Scenario {
   return normalizeScenario(JSON.parse(readFileSync(path, "utf8")), dirname(resolve(path)));
+}
+
+/** "480x700", "480" (height kept) or {width, height}. */
+export function parseViewport(value: string | { width: number; height?: number }, current: { width: number; height: number }): { width: number; height: number } {
+  let width: number;
+  let height: number | undefined;
+  if (typeof value === "string") {
+    const m = /^\s*(\d+)\s*(?:[x×*]\s*(\d+))?\s*$/i.exec(value);
+    if (!m) throw new Error(`Viewport must look like 480x700 or 480; got "${value}"`);
+    width = Number(m[1]);
+    height = m[2] !== undefined ? Number(m[2]) : undefined;
+  } else {
+    width = value.width;
+    height = value.height;
+  }
+  const h = height ?? current.height;
+  if (!(width >= 100 && width <= 8000 && h >= 100 && h <= 8000)) throw new Error(`Viewport ${width}x${h} is out of range (100–8000 px)`);
+  return { width, height: h };
 }

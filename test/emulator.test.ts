@@ -36,7 +36,7 @@ describe("runPage (webkit)", { timeout: 120_000 }, () => {
     const r = await run(readFileSync(fixture("simulation.html"), "utf8"), { file: fixture("simulation.html") });
     assert.equal(r.evidence, "simulated");
     assert.deepEqual(JSON.parse(logs(r)[0]!), { localStorage: "SecurityError", dateType: "text", compatMode: "BackCompat", attachEvent: "undefined" });
-    assert.deepEqual(r.document.viewport, { innerWidth: 641, innerHeight: 759, devicePixelRatio: 1 });
+    assert.deepEqual(r.document.viewport, { innerWidth: 641, innerHeight: 759, devicePixelRatio: 1, source: "default (641x759; set it with --viewport)" });
     assert.equal(r.document.compatMode, "BackCompat");
     assert.equal(r.document.scrollingElement, "body");
     const types = r.events.map((e) => `${e.type}:${e.featureId}`);

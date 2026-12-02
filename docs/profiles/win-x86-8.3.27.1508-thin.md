@@ -39,7 +39,7 @@ Source: [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27
 
 ## Features
 
-18 fail, 1 degraded, 2 not-tested, 77 pass.
+18 fail, 1 degraded, 3 not-tested, 77 pass.
 
 ### html
 
@@ -191,6 +191,7 @@ Page-to-BSL events and BSL-to-page calls
 | Feature | Status | Evidence / scope | Fallback |
 | --- | --- | --- | --- |
 | `bridge.onClick.keyboard`<br>OnClick for keyboard activation (Enter on focused anchor) | not-tested |  |  |
+| `bridge.onClick.listenerOrder`<br>Page click listeners run before ПриНажатии reads the anchor (e.g. a handler that fills data-payload) | not-tested |  | Keep data-payload current before the click (update it on input/change), or let BSL read the inputs by id; don't fill the payload in a click handler. |
 | `bridge.documentComplete`<br>ДокументСформирован (DocumentComplete) fires and its order vs. inline scripts / DOMContentLoaded / load | pass | fired after DOMContentLoaded=true, after load=false; page timeline: inline-script-start > DOMContentLoaded > DocumentComplete > load |  |
 | `bridge.onClick.anchor`<br>ПриНажатии (OnClick) for a physical click on an <a> | pass | a mouse click on the anchor raised ПриНажатии; Anchor.id=probe-click-plain, Element=A#probe-click-plain, Event.isTrusted=Да, Event.detail=1 |  |
 | `bridge.onClick.cancelNavigation`<br>СтандартнаяОбработка = Ложь cancels navigation for handled anchors | pass | СтандартнаяОбработка = Ложь kept location.hash unchanged for probe-click-script, probe-click-dispatch, probe-click-plain, probe-click-nested, probe-click-keyboard, probe-click-script, probe-click-dispatch |  |

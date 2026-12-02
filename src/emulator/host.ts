@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import type { BrowserContext, Page } from "playwright";
 import { statusOf, type Profile } from "../data.js";
-import { DEFAULT_HOST_CONFIG, stepKind, type HostConfig, type Reaction, type Scenario, type Step } from "./scenario.js";
+import { DEFAULT_HOST_CONFIG, parseViewport, stepKind, type HostConfig, type Reaction, type Scenario, type Step } from "./scenario.js";
 import type { StaticServer } from "./server.js";
 
 export type ClickKind = "pointer" | "keyboard" | "script";
@@ -24,6 +24,11 @@ export interface ClickData {
   seq: number;
   /** A page listener called preventDefault() (only reported for clicks the host didn't cancel itself). */
   defaultPreventedByPage: boolean;
+}
+
+interface LifecycleMessage {
+  lifecycle: "domcontentloaded" | "load";
+  docId: string;
 }
 
 interface ClickUpdate {
@@ -57,12 +62,20 @@ export interface ClickPolicy {
 
 const BINDING = "__onecHostOnClick";
 const DOC_ID = "__onecHostDocId";
+const LOADED = "__onecHostLoadFired";
 
 /** In-page click capture (ES5 string; see simulation.ts for why it's not a serialized function). */
 const CLICK_CAPTURE = String.raw`function (cfg) {
   var docId = Math.random().toString(36).slice(2, 10);
   var seq = 0;
   try { Object.defineProperty(window, cfg.docIdGlobal, { value: docId, configurable: true }); } catch (e) {}
+  // Lifecycle as the page sees it (Playwright's own page events can arrive out of order for fast documents).
+  function lifecycle(name) {
+    if (name === "load") { try { Object.defineProperty(window, cfg.loadedGlobal, { value: true, configurable: true }); } catch (e) {} }
+    if (typeof window[cfg.binding] === "function") window[cfg.binding]({ lifecycle: name, docId: docId });
+  }
+  document.addEventListener("DOMContentLoaded", function () { lifecycle("domcontentloaded"); });
+  window.addEventListener("load", function () { lifecycle("load"); });
   document.addEventListener("click", function (e) {
     var t = e.target;
     if (t && t.nodeType !== 1) t = t.parentElement;
@@ -173,6 +186,8 @@ export class MockHost {
   private readonly started: number;
   private lastFocus = "";
   private readonly captureScript: string;
+  /** Values kept by steps with "as" (and the scenario's initial "vars"). */
+  readonly vars: Record<string, unknown>;
 
   private constructor(opts: MockHostOptions) {
     this.opts = opts;
@@ -186,17 +201,21 @@ export class MockHost {
     for (const k of Object.keys(fromProfile)) if (!(opts.scenario?.host && k in opts.scenario.host)) this.fromProfile.push(k);
     this.config = { ...DEFAULT_HOST_CONFIG, ...fromProfile, ...(opts.scenario?.host ?? {}) };
     this.policy = clickPolicy(opts.profile, this.config);
-    const cfg = JSON.stringify({ binding: BINDING, docIdGlobal: DOC_ID, handled: this.config.handledActions, policy: this.policy });
+    const decided = (id: string) => ["pass", "fail", "blocked-by-host"].includes(statusOf(opts.profile, id).status);
+    if (decided(FEATURE_FOR_KIND.script)) this.fromProfile.push("scriptClicks");
+    if (decided(FEATURE_FOR_KIND.keyboard) || decided(FEATURE_FOR_KIND.nested)) this.fromProfile.push("unprovenClicks");
+    this.vars = { ...(opts.scenario?.vars ?? {}) };
+    const cfg = JSON.stringify({ binding: BINDING, docIdGlobal: DOC_ID, loadedGlobal: LOADED, handled: this.config.handledActions, policy: this.policy });
     this.captureScript = `(${CLICK_CAPTURE})(${cfg});`;
   }
 
   /** Install click capture and listeners. Call before the first load. */
   static async attach(opts: MockHostOptions): Promise<MockHost> {
     const host = new MockHost(opts);
-    await opts.context.exposeBinding(BINDING, (_source, data: ClickData | ClickUpdate) => ("update" in data ? host.onClickUpdate(data) : host.onClick(data)));
+    await opts.context.exposeBinding(BINDING, (_source, data: ClickData | ClickUpdate | LifecycleMessage) =>
+      "lifecycle" in data ? host.record(data.lifecycle, { docId: data.docId }) : "update" in data ? host.onClickUpdate(data) : host.onClick(data),
+    );
     await opts.context.addInitScript({ content: host.captureScript });
-    opts.page.on("domcontentloaded", () => host.record("domcontentloaded", {}));
-    opts.page.on("load", () => host.record("load", {}));
     opts.page.on("framenavigated", (frame) => {
       if (frame !== opts.page.mainFrame()) return;
       const url = frame.url();
@@ -262,7 +281,12 @@ export class MockHost {
 
     if (this.config.documentComplete !== "none") {
       if (this.config.documentCompleteDelayMs > 0) await sleep(this.config.documentCompleteDelayMs);
-      this.record("DocumentComplete", { assumedTiming: `after ${waitUntil}${this.config.documentCompleteDelayMs ? ` + ${this.config.documentCompleteDelayMs}ms` : ""}` });
+      const loadFired = await this.page.evaluate((g) => Boolean((window as unknown as Record<string, unknown>)[g]), LOADED).catch(() => undefined);
+      this.record("DocumentComplete", {
+        timing: `after ${waitUntil}${this.config.documentCompleteDelayMs ? ` + ${this.config.documentCompleteDelayMs}ms` : ""}`,
+        source: this.fromProfile.includes("documentComplete") ? "measured" : "assumed",
+        loadAlreadyFired: loadFired,
+      });
       const r = this.opts.scenario?.onDocumentComplete;
       if (r) this.enqueue(r, `onDocumentComplete (generation ${this.generation})`, {});
     }
@@ -332,7 +356,7 @@ export class MockHost {
       });
   }
 
-  private enqueue(reaction: Reaction, label: string, vars: Record<string, string>, sourceGeneration?: number): void {
+  private enqueue(reaction: Reaction, label: string, vars: Record<string, unknown>, sourceGeneration?: number): void {
     this.pending++;
     this.queue = this.queue
       .then(async () => {
@@ -341,7 +365,7 @@ export class MockHost {
           this.issue("run.staleReaction", "info", `${label} came from document generation ${sourceGeneration} and ran after the document was replaced (now ${this.generation}). The page and host must ignore stale responses.`);
         }
         this.record("reaction-start", { label });
-        for (const step of reaction.steps) await this.runStep(substitute(step, vars) as Step, label);
+        for (const step of reaction.steps) await this.runStep(step, label, vars);
         this.record("reaction-end", { label });
       })
       .catch((err) => {
@@ -384,7 +408,9 @@ export class MockHost {
     }
   }
 
-  async runStep(step: Step, label = "steps"): Promise<unknown> {
+  async runStep(original: Step, label = "steps", eventVars: Record<string, unknown> = {}): Promise<unknown> {
+    const refs: Record<string, unknown> = { ...Object.fromEntries(Object.entries(this.vars).map(([k, v]) => ["$" + k, v])), ...eventVars };
+    const step = substitute(original, refs) as Step;
     const kind = stepKind(step);
     const s = step as Record<string, any>;
     const page = this.page;
@@ -395,15 +421,42 @@ export class MockHost {
         await page.click(s.click);
         break;
       case "press":
-        if (s.on) await page.press(s.on, s.press);
-        else await page.keyboard.press(s.press);
+        if (s.on) {
+          await page.focus(s.on);
+          await this.checkFocus(s.on, "press " + s.press);
+          await page.keyboard.press(s.press);
+        } else await page.keyboard.press(s.press);
         break;
       case "type":
         await page.locator(s.into).pressSequentially(s.type);
         break;
+      case "fill":
+        await page.locator(s.into).fill(s.fill);
+        break;
       case "focus":
         await page.focus(s.focus);
+        await this.checkFocus(s.focus, "focus");
         break;
+      case "scroll":
+        result = await page.evaluate(
+          ({ sel, top, left }) => {
+            const el = sel === "document" ? document.scrollingElement : document.querySelector(sel);
+            if (!el) throw new Error("scroll: no element matches " + sel);
+            if (top !== undefined) el.scrollTop = top;
+            if (left !== undefined) el.scrollLeft = left;
+            return { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };
+          },
+          { sel: s.scroll as string, top: s.top as number | undefined, left: s.left as number | undefined },
+        );
+        await sleep(30); // let the scroll event reach page listeners
+        break;
+      case "resize": {
+        const size = parseViewport(s.resize, page.viewportSize() ?? { width: 641, height: 759 });
+        await page.setViewportSize(size);
+        await sleep(30);
+        result = size;
+        break;
+      }
       case "scriptClick":
         await page.$eval(s.scriptClick, (el) => (el as HTMLElement).click());
         break;
@@ -443,7 +496,25 @@ export class MockHost {
         break;
     }
     await this.trackFocus();
+    if (step.as) this.vars[step.as] = kind === "call" ? (result as { value?: unknown }).value : result;
     return result;
+  }
+
+  /** Playwright's focus silently does nothing on elements that can't take focus (e.g. <a> without href or tabindex). */
+  private async checkFocus(selector: string, what: string): Promise<void> {
+    const state = await this.page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      return { focused: !!el && document.activeElement === el, link: el?.tagName === "A" };
+    }, selector);
+    if (state.focused) return;
+    this.issue(
+      "run.focusNotApplied",
+      "warning",
+      what + ": " + selector + " did not get focus, so keys went to the document instead." +
+        (state.link
+          ? ' An <a> without href or tabindex can\'t take focus, so keyboard users can\'t reach it. Give it href="#" (and cancel it in ПриНажатии) or tabindex="0". Keyboard activation of links (bridge.onClick.keyboard) is not measured in 1C yet; check it in real 1C.'
+          : " The element may be hidden, disabled or not focusable."),
+    );
   }
 
   // --- BSL → HTML ---------------------------------------------------------------------------
@@ -544,14 +615,15 @@ export class MockHost {
       assumptions: [
         `DocumentComplete fires after ${this.config.documentComplete}${this.config.documentCompleteDelayMs ? ` + ${this.config.documentCompleteDelayMs}ms` : ""} (${this.fromProfile.includes("documentComplete") ? "measured in profile" : "real order not measured"})`,
         `document replacement: ${this.config.replace} (${this.fromProfile.includes("replace") ? "measured in profile" : "not measured"})`,
-        `keyboard/nested/scripted clicks: ${this.policy.keyboard}/${this.policy.nested}/${this.policy.script} (profile-measured where available)`,
+        `keyboard/nested/scripted clicks: ${this.policy.keyboard}/${this.policy.nested}/${this.policy.script} (clickPolicy is what applies; profile measurements override the scriptClicks/unprovenClicks options)`,
+        "the emulator fires DocumentComplete as soon as it can after the chosen event but can't hold back load: for a fast document load may already have fired (see loadAlreadyFired), while in 1C DocumentComplete comes before load",
         "BSL value conversion: JSON values only; {\"$undefined\": true} stands for Неопределено",
       ],
     };
   }
 }
 
-function substitute(value: unknown, vars: Record<string, string>): unknown {
+function substitute(value: unknown, vars: Record<string, unknown>): unknown {
   if (typeof value === "string") return value in vars ? vars[value] : value;
   if (Array.isArray(value)) return value.map((v) => substitute(v, vars));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v, vars)]));

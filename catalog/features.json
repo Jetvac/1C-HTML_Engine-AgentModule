@@ -225,6 +225,10 @@
       "fallback": "Do not rely on it; require a real user click on a bridge anchor." },
     { "id": "bridge.onClick.dispatchEvent", "area": "bridge", "title": "OnClick raised by synthetic dispatchEvent(new MouseEvent('click'))", "detect": [{ "type": "manual" }] },
     { "id": "bridge.onClick.cancelNavigation", "documented": true, "area": "bridge", "title": "СтандартнаяОбработка = Ложь cancels navigation for handled anchors", "detect": [{ "type": "manual" }] },
+    { "id": "bridge.onClick.listenerOrder", "area": "bridge", "title": "Page click listeners run before ПриНажатии reads the anchor (e.g. a handler that fills data-payload)",
+      "detect": [{ "type": "manual" }],
+      "fallback": "Keep data-payload current before the click (update it on input/change), or let BSL read the inputs by id; don't fill the payload in a click handler.",
+      "notes": "Measured by the probe's manual run (a mouse click on the plain link)." },
 
     { "id": "legacy.attachEvent", "area": "legacy", "title": "attachEvent (IE)",
       "detect": [{ "type": "js-member", "name": "attachEvent" }],

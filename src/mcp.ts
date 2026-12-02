@@ -80,19 +80,20 @@ export function createServer(): McpServer {
     {
       title: "Run a page in the emulator",
       description:
-        "Loads the page in Playwright WebKit with the profile's viewport and simulations (storage throws, date inputs become text) " +
+        "Loads the page in Playwright WebKit in a 641x759 field (see viewport) with the profile's simulations (storage throws, date inputs become text, missing APIs removed) " +
         "and a mock 1C host. Returns document mode, page errors, console, blocked requests, overflow, the host trace and the lint summary. " +
         "Pass a scenario to click, type, call page functions and replace the document like BSL would (format: docs/scenarios.md). " +
-        "Results are SIMULATED. Needs `npx playwright install webkit` once.",
+        "Results are SIMULATED. Needs `onec-html install-browser` once.",
       inputSchema: {
         html: z.string().optional().describe("Page source text. Use this or path."),
         path: z.string().optional().describe("Path to an .html file."),
         profile: profileArg,
         mode: z.enum(["generated", "template"]).optional().describe("generated (default): like an HTML string from BSL, no base URL. template: serve the file's folder so relative assets load (needs path)."),
         raw: z.boolean().optional().describe("Turn the simulations off, to compare."),
-        scenario: z.record(z.string(), z.unknown()).optional().describe("Scenario object: { host?, onDocumentComplete?, onClick?, steps? }. Relative file paths resolve against the page's folder."),
+        scenario: z.record(z.string(), z.unknown()).optional().describe("Scenario object: { host?, vars?, onDocumentComplete?, onClick?, steps? } (docs/scenarios.md). Relative file paths in it (replaceDocument.file, screenshot) resolve against the page's folder, or the working directory for inline html."),
         screenshot: z.boolean().optional().describe("Return a PNG of the field viewport."),
         settleMs: z.number().min(0).max(10_000).optional().describe("Extra time after load for timers to settle. Default 250."),
+        viewport: z.string().optional().describe('Field size, e.g. "480x700" or "480". Default 641x759. A scenario can also change it mid-run with {"resize": "480x700"}.'),
       },
     },
     async (args) => {
@@ -107,7 +108,7 @@ export function createServer(): McpServer {
         const scenario = args.scenario ? normalizeScenario(args.scenario, baseDir) : undefined;
         if (args.screenshot) tmp = mkdtempSync(join(tmpdir(), "onec-html-"));
         const shot = tmp ? join(tmp, "page.png") : undefined;
-        const report = await runPage({ profile: loadProfile(args.profile), html: text, file, mode, raw: args.raw, settleMs: args.settleMs, screenshot: shot, scenario });
+        const report = await runPage({ profile: loadProfile(args.profile), html: text, file, mode, raw: args.raw, settleMs: args.settleMs, screenshot: shot, scenario, viewport: args.viewport });
         const extra: Content[] = shot ? [{ type: "image", data: readFileSync(shot).toString("base64"), mimeType: "image/png" }] : [];
         return json({ ...report, screenshot: shot ? "(attached)" : undefined }, extra);
       } catch (e) {

@@ -24,7 +24,7 @@ Source: [`profiles/win-x64-8.3.25.1286-baseline.json`](../../profiles/win-x64-8.
 
 ## Features
 
-5 fail, 1 degraded, 52 not-tested, 40 pass.
+5 fail, 1 degraded, 53 not-tested, 40 pass.
 
 ### html
 
@@ -181,6 +181,7 @@ Page-to-BSL events and BSL-to-page calls
 | `bridge.onClick.dispatchEvent`<br>OnClick raised by synthetic dispatchEvent(new MouseEvent('click')) | not-tested |  |  |
 | `bridge.onClick.elementClick`<br>OnClick raised by scripted element.click() | not-tested |  | Do not rely on it; require a real user click on a bridge anchor. |
 | `bridge.onClick.keyboard`<br>OnClick for keyboard activation (Enter on focused anchor) | not-tested |  |  |
+| `bridge.onClick.listenerOrder`<br>Page click listeners run before ПриНажатии reads the anchor (e.g. a handler that fills data-payload) | not-tested |  | Keep data-payload current before the click (update it on input/change), or let BSL read the inputs by id; don't fill the payload in a click handler. |
 | `bridge.onClick.nested`<br>OnClick for a click on an element nested inside the <a> | not-tested |  |  |
 
 ### legacy

@@ -1,28 +1,34 @@
 # Mock 1C host scenarios
 
-`onec-html run page.html --scenario s.json` puts a **mock 1C host** around the page. It stands in for the managed form: it fires `ДокументСформирован` (DocumentComplete), turns clicks on `data-action` anchors into `ПриНажатии` (OnClick), and plays a scenario. A scenario has user steps plus "BSL handler" reactions: calls to page functions, DOM writes, and document replacement. Everything it does goes into an ordered trace.
+`onec-html run page.html --scenario s.json` puts a **mock 1C host** around the page. It stands in for the managed form:
+- it fires `ДокументСформирован` (DocumentComplete);
+- it turns clicks on `data-action` anchors into `ПриНажатии` (OnClick);
+- it plays a scenario: user steps plus "BSL handler" reactions (calls to page functions, DOM writes, document replacement).
 
-The mock host is a **model**. Anything 1C hasn't measured (ordering, which clicks reach OnClick, how values convert) comes from the `host` options and is listed under `assumptions` in the report. Test the variants your page must survive, then confirm in real 1C.
+Everything it does goes into an ordered trace.
+
+The mock host is a **model**. Where the profile has measured how 1C behaves, the host follows the profile. Everything else comes from the `host` options and is listed under `assumptions` in the report. Test the variants your page must survive, then confirm in real 1C.
 
 ## File format
 
 ```json
 {
   "description": "optional",
-  "host": {
-    "documentComplete": "load",
-    "documentCompleteDelayMs": 0,
-    "handledActions": "*",
-    "scriptClicks": "drop",
-    "unprovenClicks": "deliver",
-    "replace": "navigate"
-  },
-  "onDocumentComplete": { "delayMs": 0, "steps": [ { "call": "app.render", "args": ["{\"items\":[]}"] } ] },
+  "host": { "handledActions": "*" },
+  "vars": { "state": "" },
+  "onDocumentComplete": { "steps": [ { "call": "app.render", "args": ["{\"rows\":[]}", "$state"] } ] },
   "onClick": {
     "save": { "delayMs": 50, "steps": [ { "call": "app.applySaved", "args": ["$payload"] } ] },
     "*":    { "steps": [] }
   },
-  "steps": [ { "click": "#save" }, { "snapshot": "after save" } ]
+  "steps": [
+    { "fill": "RU-01", "into": "#tag" },
+    { "click": "#save" },
+    { "scroll": "#list", "top": 300 },
+    { "call": "app.getState", "as": "state" },
+    { "replaceDocument": { "file": "page.html" } },
+    { "snapshot": "after re-render" }
+  ]
 }
 ```
 
@@ -30,14 +36,18 @@ The mock host is a **model**. Anything 1C hasn't measured (ordering, which click
 
 | Option | Values (default first) | Meaning |
 | --- | --- | --- |
-| `documentComplete` | `load`, `domcontentloaded`, `none` | When DocumentComplete fires. The real order relative to inline scripts and `load` is **not measured**. Run your page with each order it must survive. |
+| `documentComplete` | `load`, `domcontentloaded`, `none` | When DocumentComplete fires. **Measured in 8.3.27:** after `DOMContentLoaded`, before `load`. A measured profile sets it. The emulator fires as soon as it can, but it can't hold `load` back, so for a fast document `load` may already have fired (`loadAlreadyFired` in the trace). |
 | `documentCompleteDelayMs` | `0` | Extra delay before DocumentComplete. |
 | `handledActions` | `"*"` or `["save", …]` | Actions the BSL handler recognises. For these it sets `СтандартнаяОбработка = Ложь`, which cancels the link's navigation. Other anchors navigate normally. |
-| `scriptClicks` | `drop`, `deliver` | Whether `element.click()` / `dispatchEvent()` reach OnClick. **Not measured**; the default is the conservative choice. |
-| `unprovenClicks` | `deliver`, `drop` | Keyboard activation (Enter on a focused link) and clicks on an element nested inside the anchor. **Not measured.** |
-| `replace` | `navigate`, `document-write` | How a document replacement happens. `navigate` gives a fresh document and window, so page globals are gone. `document-write` writes into the same window. Which one 1C does is **not measured**. |
+| `scriptClicks` | `drop`, `deliver` | Whether `element.click()` / `dispatchEvent()` reach OnClick. **Measured in 8.3.27:** they do. The profile decides, and this option is ignored. |
+| `unprovenClicks` | `deliver`, `drop` | Keyboard activation (Enter on a focused link) and clicks on an element nested inside the anchor. **8.3.27:** nested clicks are measured (delivered); keyboard is not measured, so this option still decides it. |
+| `replace` | `navigate`, `document-write` | How a document replacement happens. `navigate` gives a fresh document and window, so page globals are gone. `document-write` writes into the same window. **Measured in 8.3.27:** `navigate`. |
 
-When the profile records a status for `bridge.onClick.keyboard`, `bridge.onClick.nested` or `bridge.onClick.elementClick`, that status overrides these options (`pass` → deliver, `fail` → drop).
+The profile overrides these options:
+- **Clicks:** a recorded status for `bridge.onClick.keyboard`, `bridge.onClick.nested` or `bridge.onClick.elementClick` sets that click kind: `pass` → deliver, `fail` → drop.
+- **DocumentComplete and replacement:** recorded host behaviour sets `documentComplete` and `replace`.
+
+The options a profile decided are listed in `report.host.measuredFromProfile`, and `report.host.clickPolicy` shows what actually applies.
 
 ### Steps
 
@@ -46,34 +56,52 @@ Each step is an object with exactly one action key.
 | Step | Who | What it does |
 | --- | --- | --- |
 | `{"click": "#sel"}` | user | Real mouse click (trusted event). |
-| `{"press": "Enter", "on": "#sel"}` | user | Key press, optionally on a focused element. |
-| `{"type": "text", "into": "#sel"}` | user | Types character by character. |
-| `{"focus": "#sel"}` | user | Focuses an element. |
+| `{"press": "Enter", "on": "#sel"}` | user | Focuses `#sel` (if given), then presses the key. If `#sel` can't take focus (e.g. an `<a>` without `href`), the key goes to the document and the run warns `run.focusNotApplied`. |
+| `{"type": "text", "into": "#sel"}` | user | Focuses the field and types character by character **at the caret**, without clearing it. WebKit puts the caret at the start of a field focused this way. Use `fill` to replace the value. |
+| `{"fill": "text", "into": "#sel"}` | user | Replaces the field's value and fires `input`, like a user selecting all and typing. |
+| `{"focus": "#sel"}` | user | Focuses an element (warns if it can't take focus). |
+| `{"scroll": "#sel", "top": 300, "left": 0}` | user | Scrolls an element, or `"document"` for the page scroller, and fires `scroll`. Result: the new offsets. |
 | `{"scriptClick": "#sel"}` | page | `element.click()` (untrusted). |
 | `{"dispatchClick": "#sel"}` | page | `dispatchEvent(new MouseEvent("click"))` (untrusted). |
-| `{"call": "app.render", "args": [...]}` | host | Calls a function on the page's window, like `Документ.defaultView.app.render(...)`. Dotted paths are resolved. `{"$undefined": true}` stands for `Неопределено` passed as `undefined`. |
+| `{"call": "app.render", "args": [...]}` | host | Calls a function on the page's window, like `Документ.defaultView.app.render(...)`. Dotted paths are resolved. `{"$undefined": true}` stands for `Неопределено` passed as `undefined`. Result: the returned value. |
 | `{"getElementById": "id"}` | host | Snapshot of a node (tag, class, value, display, text, rect, scrollTop), or `missing-node`. |
-| `{"setInnerHTML": {"id", "html"}}`, `{"setValue": {"id", "value"}}`, `{"setClassName": {"id", "value"}}`, `{"setStyleDisplay": {"id", "value"}}` | host | The DOM writes measured as working from BSL. |
-| `{"replaceDocument": {"html": "..."}}` or `{"file": "path"}` | host | Replaces the document. This starts a new generation and fires DocumentComplete again. Paths are relative to the scenario file. |
+| `{"setInnerHTML": {"id", "html"}}`, `{"setValue": {"id", "value"}}`, `{"setClassName": {"id", "value"}}`, `{"setStyleDisplay": {"id", "value"}}` | host | The DOM writes measured as working from BSL. Like real host writes, they fire no `input`/`change` events. |
+| `{"replaceDocument": {"html": "..."}}` or `{"file": "path"}` | host | Replaces the document. This starts a new generation and fires DocumentComplete again. |
+| `{"resize": "480x700"}` | — | Changes the field size (`"480"` keeps the height). Use it to cross a media-query breakpoint. |
 | `{"wait": 100}` | — | Waits, in ms. |
 | `{"snapshot": "label"}` | — | Records control values, focus/selection and scroll offsets. |
 | `{"screenshot": "out.png"}` | — | Saves a screenshot. |
 
 After each top-level step, the run waits for all host reactions to finish. Add `"async": true` to a step to carry on straight away. Use it for a user who acts while the "server" is still busy, or a response that arrives after the document was replaced.
 
+### Saved values: `as` and `vars`
+
+Add `"as": "name"` to any step to keep its result: a `call` keeps the returned value, and other steps keep their result object. Later steps and reactions refer to it as the exact string `"$name"`. `vars` sets initial values. This lets a scenario model the usual re-render loop:
+
+1. `{"call": "app.getState", "as": "state"}` before the replacement;
+2. `{"replaceDocument": …}`;
+3. `onDocumentComplete` calls `app.render` with `"$state"`.
+
+Reactions run with the values current at the time they run.
+
 ### Reactions
 
-`onDocumentComplete` runs for every document generation. `onClick.<action>` runs when OnClick delivers a handled action (`"*"` matches any action). `delayMs` simulates a server round trip. Reactions run one at a time, like BSL client code. In reaction steps, the strings `"$action"`, `"$payload"` and `"$href"` are replaced with the event's values.
+`onDocumentComplete` runs for every document generation. `onClick.<action>` runs when OnClick delivers a handled action (`"*"` matches any action). `delayMs` simulates a server round trip. Reactions run one at a time, like BSL client code. In `onClick` reaction steps, the strings `"$action"`, `"$payload"` and `"$href"` are replaced with the event's values.
+
+### Paths
+
+- **From a scenario file** (`--scenario s.json`): relative paths in `replaceDocument.file` and `screenshot` resolve against the **scenario file's folder**.
+- **From an inline scenario** (MCP `run_page`): they resolve against the page's folder when the page is given by `path`. With inline `html` they resolve against the server's working directory.
 
 ## What the report contains
 
 `report.host` holds:
-- `config` and `clickPolicy`
+- `config` (the options as given), `clickPolicy` (what applies) and `measuredFromProfile`
 - `assumptions`
 - `generations`
 - click counts
 - `trace`, an ordered list of `{ t, generation, type, ... }`, with these types:
-  - `load-document`, `replace-document`, `domcontentloaded`, `load`, `document-ready`, `DocumentComplete`
+  - `load-document`, `replace-document`, `domcontentloaded` and `load` (reported by the page itself, in page order), `document-ready`, `DocumentComplete` (`timing`, `source`: measured | assumed, `loadAlreadyFired`)
   - `click` (`kind`: `pointer` | `keyboard` | `script`, `nested`, `delivered`, `handled`, `action`, `payload`) and `OnClick` (`standardProcessing`)
   - `reaction-start` / `reaction-end`, `call` (`outcome`: `ok` | `missing-function` | `page-exception` | `host-error`)
   - `getElementById`, `set`, `focus`, `snapshot`, `navigation`, `step`
@@ -82,6 +110,7 @@ Issues the host adds:
 
 | ID | Severity | When |
 | --- | --- | --- |
+| `run.documentLost` | error | A link click was left to standard processing; in the measured profile this navigates the field away and the page is lost. |
 | `run.callMissingFunction` | error | The host called a page function that doesn't exist in the current generation. |
 | `run.callException` | error | A page function threw. |
 | `run.reactionFailed` | error | A reaction step failed (e.g. a selector wasn't found). |
@@ -90,11 +119,12 @@ Issues the host adds:
 | `run.unhandledAction` | warning | OnClick got an action the host doesn't handle, so navigation went ahead. |
 | `run.hostMissingNode` | warning | The host looked up or wrote a node that doesn't exist. |
 | `run.navigatedAway` | warning | A link navigated the field away from the document. |
+| `run.focusNotApplied` | warning | A `focus` or `press … on` target couldn't take focus. |
 | `run.staleReaction` | info | A reaction from an older document generation ran after replacement. The page must ignore it. |
 
 ## Example
 
-[`fixtures/host/bridge.scenario.json`](../fixtures/host/bridge.scenario.json) exercises the round trip on [`fixtures/host/bridge.html`](../fixtures/host/bridge.html):
+[`fixtures/host/bridge.scenario.json`](../fixtures/host/bridge.scenario.json) exercises the round trip on [`fixtures/host/bridge.html`](../fixtures/host/bridge.html). Both ship with the package, in its `fixtures/host/` folder. In a clone:
 
 ```
 node dist/cli.js run fixtures/host/bridge.html --scenario fixtures/host/bridge.scenario.json --format text

@@ -32,6 +32,8 @@ Other builds and clients (web client, thick client, Linux/macOS, mobile, 8.5 wit
 | `blocked-by-host` | Don't use it; the host prevents it. |
 | `not-tested` (or missing from the profile) | If the catalog marks the feature `documented` (1C describes it), use it and verify in a real client. Otherwise **assume unsupported**. Use the fallback, or feature-detect at runtime *and* ship the fallback. For `js-syntax.*` there is no runtime detection: one unparseable construct kills the whole `<script>`, so avoid it. |
 
+**Features the catalog doesn't track.** The catalog tracks features that are known or suspected to differ in the field. V8WebKit identifies as AppleWebKit 605.1 (Safari 11–12 era, 2017–2018), and ES2017 is measured as working. So ES5 and ES2015–2017 built-ins (`Array.prototype.filter`, `Number.prototype.toFixed`, `document.createDocumentFragment`, …), CSS 2.1 selectors and properties, and flexbox details such as `order` and `flex-wrap` are fine to use without a fallback. Treat anything newer than Safari 12 that isn't in the catalog as `not-tested`. If you rely on such a feature, say so in your report.
+
 ## 3. Hard rules (default profile)
 
 <!-- BEGIN constraints:win-x86-8.3.27.1508-thin (hand-written; the generated status list below must agree with it) -->
@@ -67,7 +69,7 @@ Other builds and clients (web client, thick client, Linux/macOS, mobile, 8.5 wit
 ### Status list (default profile)
 
 <!-- BEGIN status:win-x86-8.3.27.1508-thin -->
-_Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](profiles/win-x86-8.3.27.1508-thin.json) by `onec-html docs build`; do not edit by hand. 18 fail, 1 degraded, 2 not-tested, 77 pass. Full table: [docs/profiles/win-x86-8.3.27.1508-thin.md](docs/profiles/win-x86-8.3.27.1508-thin.md)._
+_Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](profiles/win-x86-8.3.27.1508-thin.json) by `onec-html docs build`; do not edit by hand. 18 fail, 1 degraded, 3 not-tested, 77 pass. Full table: [docs/profiles/win-x86-8.3.27.1508-thin.md](docs/profiles/win-x86-8.3.27.1508-thin.md)._
 
 **Does not work:**
 - `html.element.dialog` — <dialog> element. Instead: Positioned <div> overlay managed by your own script.
@@ -92,7 +94,7 @@ _Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](profiles/win-x86-8.3.
 **Degraded (use the fallback):**
 - `html.input.date` — Native <input type="date">. Instead: <input type="text"> with an explicit format (e.g. DD.MM.YYYY), a placeholder and JS/host validation.
 
-**Not tested:** `resource.externalUrl`, `bridge.onClick.keyboard`
+**Not tested:** `resource.externalUrl`, `bridge.onClick.keyboard`, `bridge.onClick.listenerOrder`
 <!-- END status:win-x86-8.3.27.1508-thin -->
 
 Other profiles: [docs/profiles/](docs/profiles/README.md).
@@ -108,12 +110,16 @@ Other profiles: [docs/profiles/](docs/profiles/README.md).
 The BSL handler reads `ДанныеСобытия.Anchor` (keys measured in 8.3.27: `Anchor, Button, Element, Event, Document, Href`). It validates `data-action` and `data-payload` and **sets `СтандартнаяОбработка = Ложь` for every link the page uses.** Measured facts (8.3.27 thin client):
 - **An `<a href>` click that the handler does not cancel navigates the field away, even `href="#x"`. The whole document and its state are lost.** Either cancel standard processing in `ПриНажатии`, or don't use `<a href>` for in-page actions (use a `<span>` or `<button>` with `data-action`; clicks outside links also raise `ПриНажатии`, with `Anchor` undefined and `Element` set).
 - Mouse clicks on the anchor, and on elements nested inside it, reach `ПриНажатии`. In that case `Element` is the inner node and `Anchor` is the link.
-- `element.click()` and `dispatchEvent(new MouseEvent("click"))` also reach `ПриНажатии` (with `Event.isTrusted` false). Keyboard activation (Enter) is not measured yet.
+- `element.click()` and `dispatchEvent(new MouseEvent("click"))` also reach `ПриНажатии` (with `Event.isTrusted` false). Keyboard activation (Enter) is not measured yet. An `<a>` without `href` (or `tabindex`) can't take focus at all, so give command links `href="#"`.
+- Whether the page's own click listeners run **before** `ПриНажатии` reads the anchor is not measured yet (`bridge.onClick.listenerOrder`). Don't fill `data-payload` in a click handler. Keep it current as the user types (on `input`/`change`), or have BSL read the inputs by id.
 - `ДанныеСобытия.Href` is absolute (`e1c://…#x`). Read the action from `Anchor.getAttribute("data-action")`, not from `Href`.
 - Escape payloads: HTML-attribute-escape the JSON. Never put untrusted strings into `innerHTML`; use `textContent`.
 
 **BSL → HTML.** `Элементы.Поле.Документ` is a `ВнешнийОбъект`. Measured as working:
-- `getElementById` (a missing node returns `Неопределено`), `innerHTML` writes, input `.value`, `className`, `style.display`, geometry and scroll reads
+- `getElementById` (a missing node returns `Неопределено`)
+- writes that were read back: `innerHTML`, input `.value`, `className`, `style.display` (so `.value` works both ways)
+- geometry reads (`offsetWidth`, …) and `scrollTop` reads
+- host writes don't fire page events: setting `.value` from BSL raises no `input`/`change`
 - collection indexing (`.item(0)` and `[0]`)
 - calling page functions through `Документ.defaultView`
 
@@ -133,36 +139,44 @@ Value conversion (measured):
 
 ## 5. Workflow
 
-If the `onec-html` MCP server is connected, use its tools (`lint_html`, `run_page`, `show_profile`) instead of the CLI commands below; they take the same options and return the same JSON.
+**Running the tool.** Without a clone: `npx -y github:Jetvac/1C-HTML_Engine-AgentModule <command>` (written as `onec-html <command>` below). In a clone, run `npm install` once, then `node dist/cli.js <command>`. If the `onec-html` MCP server is connected, use its tools (`lint_html`, `run_page`, `show_profile`) instead. They take the same options and return the same JSON.
 
 1. Read the target profile (§1).
 2. Write HTML/CSS/JS following §3–4.
 3. Check it with the linter:
    ```
-   git clone https://github.com/Jetvac/1C-HTML_Engine-AgentModule && cd 1C-HTML_Engine-AgentModule
-   npm install
-   node dist/cli.js lint path/to/page.html --profile <id> --format json
+   onec-html lint path/to/page.html --profile <id> --format json
    ```
-   Template placeholders like `{{SCROLL_TOP}}` (filled in by BSL before display) are read as `0` for analysis. Positions still point at the original file. You can also pipe generated HTML in: `... | node dist/cli.js lint - --format json`. Linked local `<script src>` and `<link rel=stylesheet>` files are checked too. Exit code `1` means at least one `error`. Use `--fail-on warning` to be strict. Fix every `error`. For each `warning`, apply the `fallback` or explain why you didn't. `info` covers guarded uses, plus behaviour 1C documents that hasn't been measured here; mention these in your report. The linter only sees what is in the file. Bridge timing, layout results and HTML that BSL assembles at runtime still need a run (step 4) or a real 1C check.
+   - **Template placeholders** like `{{SCROLL_TOP}}` (filled in by BSL before display) are read as `0`. Positions still point at the original file.
+   - **Generated HTML** can be piped in: `... | onec-html lint - --format json`.
+   - **Linked files:** local `<script src>` and `<link rel=stylesheet>` files are checked too.
+   - **Exit code and severities:** exit code `1` means at least one `error`; use `--fail-on warning` to be strict. Fix every `error`. For each `warning`, apply the `fallback` or explain why you didn't. `info` covers guarded uses, plus behaviour 1C documents that hasn't been measured here; mention these in your report.
+   - **What it can't see:** the linter only reads what is in the file. Elements your script creates (e.g. `data-action` links built in JS), bridge timing, layout results and HTML that BSL assembles at runtime need a run (step 4) or a real 1C check.
 4. Run it in the emulator:
    ```
-   npx playwright install webkit          # once
-   node dist/cli.js run path/to/page.html --profile <id> --format json --screenshot page.png
+   onec-html install-browser               # once; installs the WebKit build this package's Playwright needs
+   onec-html run path/to/page.html --profile <id> --format json --screenshot page.png
+   onec-html run path/to/page.html --viewport 480x700 --screenshot narrow.png
    ```
-   This loads the page in Playwright WebKit with the profile's viewport (641×759) and simulations: storage access throws, and date inputs become text. The doctype is kept as written. Requests to other hosts are blocked and logged. The JSON report has the document mode, uncaught errors, console output, blocked requests, horizontal overflow, simulation events and the lint summary. Look at the screenshot. Modes:
-   - `--mode generated` (default): like an HTML string built in BSL, with no base URL, so relative assets don't load.
-   - `--mode template`: serves the file's folder on 127.0.0.1, so relative CSS, JS and images load.
-   - `--raw`: the same run without simulations, so you can see which differences come from the simulation layer.
+   - **What a run does:** it loads the page in Playwright WebKit with the profile's simulations. Storage access throws, date inputs become text, and APIs the profile measured as missing (`fetch`, `ResizeObserver`, …) are removed, so feature checks take your fallback path. The doctype is kept as written. Requests to other hosts are blocked and logged.
+   - **Field size:** the default is **641×759**. The field's real size depends on your form, so run every width the form can have, at least the narrowest. `--viewport` sets the size; a scenario step `{"resize": "480x700"}` changes it mid-run.
+   - **The report:** JSON with the document mode, uncaught errors, console output, blocked requests, horizontal overflow, simulation events and the lint summary. Look at the screenshot.
+   - **Modes:**
+     - `--mode generated` (default): like an HTML string built in BSL, with no base URL, so relative assets don't load.
+     - `--mode template`: serves the file's folder on 127.0.0.1, so relative CSS, JS and images load.
+     - `--raw`: the same run without simulations, so you can see which differences come from the simulation layer.
 
-   The emulator is a modern WebKit, not V8WebKit. It runs syntax and APIs that the target may reject, which is what the linter is for.
+   The emulator is a modern WebKit, not V8WebKit. It runs syntax and APIs that the target may reject; the linter catches those. A `run.notSimulated` **warning** means the page uses a layout feature the emulator renders but 1C doesn't (e.g. restacked table cells), so the screenshot will look right where 1C won't.
 
-   To test the bridge, add `--scenario s.json` (format: [docs/scenarios.md](docs/scenarios.md)). A mock 1C host fires `ДокументСформирован`, delivers `data-action` anchor clicks as `OnClick` (cancelling navigation for handled actions), calls page functions, writes nodes, and replaces the document, all as the scenario says. Check `report.host.trace` and the `run.*` issues. With a measured profile (the 8.3.27 default), the host follows what was measured:
-- DocumentComplete fires after `DOMContentLoaded`.
-- A replacement gives a fresh window.
-- Scripted clicks reach OnClick.
-- An unhandled `<a href>` click destroys the document (`run.documentLost`).
+   **Testing the bridge.** Add `--scenario s.json` (format: [docs/scenarios.md](docs/scenarios.md)). A mock 1C host does what the scenario says: it fires `ДокументСформирован`, delivers `data-action` anchor clicks as `OnClick` (cancelling navigation for handled actions), calls page functions, writes nodes, and replaces the document. Scenario steps cover clicking, typing, `fill`, `scroll` and `resize`. A step with `"as": "state"` keeps its result, and later steps or the `onDocumentComplete` reaction use it as `"$state"`, so you can model "save state → replace document → restore". Check `report.host.trace` and the `run.*` issues.
 
-For a profile that hasn't measured these, re-run with each value of the open host options (`documentComplete`, `replace`, `scriptClicks`, `unprovenClicks`). Your page should work under each. Initialization must be idempotent, and focus restore must survive a replacement.
+   With a measured profile (the 8.3.27 default), the host follows what was measured:
+   - DocumentComplete fires after `DOMContentLoaded`. The emulator can't hold back `load`, so `load` may already have fired; the trace entry says so.
+   - A replacement gives a fresh window.
+   - Scripted clicks reach OnClick.
+   - An unhandled `<a href>` click destroys the document (`run.documentLost`).
+
+   For a profile that hasn't measured these, re-run with each value of the open host options (`documentComplete`, `replace`, `scriptClicks`, `unprovenClicks`). Your page should work under each. Initialization must be idempotent, and focus restore must survive a replacement.
 5. Report: list any `not-tested` features you relied on and the fallbacks you used. State that results from a browser or the emulator are **simulated**. Only a run inside real 1C is **measured**.
 
 ## 6. If you find a discrepancy

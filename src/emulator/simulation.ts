@@ -33,6 +33,17 @@ const GLOBAL_FOR_FEATURE: Record<string, string> = {
   "legacy.attachEvent": "attachEvent",
 };
 
+/** Globals the target lacks (status fail) that modern WebKit has: removed so feature checks take the fallback path. */
+const REMOVE_WHEN_FAIL: Record<string, string> = {
+  "js-api.fetch": "fetch",
+  "js-api.resizeObserver": "ResizeObserver",
+  "js-api.intersectionObserver": "IntersectionObserver",
+  "js-api.customElements": "customElements",
+};
+
+/** Failing features that modern WebKit lacks as well, so the emulator already matches the target. */
+const ABSENT_IN_EMULATOR = new Set(["legacy.attachEvent", "legacy.fireEvent", "legacy.parentWindow", "legacy.documentMode"]);
+
 const INPUT_TYPES_FOR_FEATURE: Record<string, string[]> = {
   "html.input.date": ["date", "datetime-local"],
 };
@@ -60,6 +71,12 @@ export function planSimulation(profile: Profile): SimulationPlan {
       const from = INPUT_TYPES_FOR_FEATURE[featureId]!;
       downgrades.push({ featureId, from, to: sim.downgradeInputType });
       applied.push({ featureId, kind: "downgrade-input-type", detail: `<input type="${from.join("|")}"> becomes type="${sim.downgradeInputType}"` });
+    } else if (result.status === "fail" && REMOVE_WHEN_FAIL[featureId]) {
+      const global = REMOVE_WHEN_FAIL[featureId]!;
+      removes.push({ featureId, name: global });
+      applied.push({ featureId, kind: "remove-global", detail: `window.${global} removed (missing on the target)` });
+    } else if (ABSENT_IN_EMULATOR.has(featureId)) {
+      continue;
     } else if (result.status === "fail" || result.status === "degraded" || result.status === "blocked-by-host") {
       notSimulated.push(featureId);
     }

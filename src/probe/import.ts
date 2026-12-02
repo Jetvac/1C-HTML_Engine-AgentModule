@@ -16,7 +16,7 @@ interface PageReport {
   };
   results: Record<string, FeatureResult>;
   timeline: { t: number; name: string; afterDOMContentLoaded?: boolean; afterLoad?: boolean }[];
-  clicks: { anchorId: string; targetId: string | null; isTrusted: boolean; detail: number; viaEnter?: boolean; hashAfter?: string }[];
+  clicks: { anchorId: string; targetId: string | null; isTrusted: boolean; detail: number; viaEnter?: boolean; hashAfter?: string; listenerSeq?: number }[];
   hostMarks: { anchorId: string; elementId: string | null }[];
   errors: { message: string }[];
   complete: boolean;
@@ -162,6 +162,19 @@ export function importProbeReport(report: ProbeReport, options: { id?: string; d
       hostFeatures[test.featureId] = { status: "fail", evidence: `the page saw ${test.how} (${pageClicks.length}x) but ПриНажатии was not raised` };
     } else if (otherHostHits.length || report.pageQuirks.clicks.some((c) => c.anchorId === test.anchorId)) {
       warnings.push(`${test.featureId}: the click on #${test.anchorId} wasn't made as "${test.how}"; left not-tested.`);
+    }
+  }
+  // Page listener order: pair the k-th OnClick on the plain anchor with the k-th page click on it.
+  {
+    const pageSeq = report.pageQuirks.clicks.filter((c) => c.anchorId === "probe-click-plain" && c.listenerSeq !== undefined);
+    const hostMarks = onClicks.filter((e) => e.anchorId === "probe-click-plain" && "listenerMark" in e);
+    const pairs = Math.min(pageSeq.length, hostMarks.length);
+    if (pairs) {
+      const before = Array.from({ length: pairs }, (_, k) => String(hostMarks[k]!["listenerMark"] ?? "") === String(pageSeq[k]!.listenerSeq));
+      const evidence = `${pairs} click(s): ПриНажатии read data-probe-listener=${hostMarks.slice(0, pairs).map((e) => String(e["listenerMark"] ?? "null")).join(",")}; page click seq=${pageSeq.slice(0, pairs).map((c) => c.listenerSeq).join(",")}`;
+      hostFeatures["bridge.onClick.listenerOrder"] = before.every(Boolean)
+        ? { status: "pass", evidence: `page click listeners ran before ПриНажатии; ${evidence}` }
+        : { status: "fail", evidence: `ПриНажатии read the anchor before page click listeners ran; ${evidence}` };
     }
   }
   const handled = report.pageQuirks.clicks.filter((c) => c.hashAfter !== undefined && onClicks.some((e) => e.anchorId === c.anchorId && e.standardProcessing === false));

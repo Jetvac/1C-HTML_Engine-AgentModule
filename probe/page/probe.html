@@ -449,6 +449,7 @@
 
   // ---- clicks seen by the page (the host log says which reached OnClick) --------------------
   var lastEnter = null;
+  var listenerSeq = 0;
   document.addEventListener("keydown", function (e) {
     var el = document.activeElement;
     if ((e.key === "Enter" || e.keyCode === 13) && el && el.tagName === "A" && el.id) {
@@ -464,10 +465,17 @@
     if (!a || !a.id || a.id.indexOf("probe-click-") !== 0) return;
     // e.detail can't tell keyboard from mouse in every engine; remember the last Enter on an anchor.
     var viaEnter = lastEnter !== null && lastEnter.anchorId === a.id && now() - lastEnter.t < 500;
-    var entry = { t: now(), anchorId: a.id, targetId: t.id || null, isTrusted: e.isTrusted, detail: e.detail, viaEnter: viaEnter, hashBefore: location.hash };
+    var entry = { t: now(), anchorId: a.id, targetId: t.id || null, isTrusted: e.isTrusted, detail: e.detail, viaEnter: viaEnter, hashBefore: location.hash, listenerSeq: ++listenerSeq };
     report.clicks.push(entry);
     setTimeout(function () { entry.hashAfter = location.hash; render(); }, 300);
   }, true);
+
+  // A page listener on the anchor itself (like a "Save" handler that fills data-payload) marks the anchor.
+  // ПриНажатии reads the mark: if it matches this click, page listeners run before 1C reads the anchor.
+  var orderAnchors = document.querySelectorAll("a[id^='probe-click-']");
+  for (var oi = 0; oi < orderAnchors.length; oi++) {
+    orderAnchors[oi].addEventListener("click", function () { this.setAttribute("data-probe-listener", String(listenerSeq)); }, false);
+  }
 
   document.getElementById("probe-run-scripted").addEventListener("click", function () {
     document.getElementById("probe-click-script").click();

@@ -146,3 +146,62 @@ describe("mock host (webkit)", { timeout: 180_000 }, () => {
     assert.ok(issueIds(r).includes("run.callNonPrimitiveResult"));
   });
 });
+
+describe("emulator features from the first agent trial", { timeout: 60_000 }, () => {
+  const measured = loadProfile("win-x86-8.3.27.1508-thin");
+  const runMeasured = (html: string, scenario: Scenario = {}, extra = {}) => runPage({ profile: measured, html, scenario, settleMs: 0, ...extra });
+
+  browserIt("sets the viewport by option and resizes mid-run", async () => {
+    const page = '<div id="w"></div><script>window.app = { w: function () { return String(window.innerWidth); } };</script>';
+    const r = await runMeasured(page, { steps: [{ call: "app.w", as: "before" }, { resize: "480x700" }, { call: "app.w", as: "after" }] }, { viewport: "900" });
+    assert.equal(r.document.viewport.source, "option");
+    const calls = trace(r, "call").map((c) => c.value);
+    assert.deepEqual(calls, ["900", "480"]);
+    assert.equal(r.document.viewport.innerWidth, 480);
+  });
+
+  browserIt("scroll, fill and saved values carry state across a replacement", async () => {
+    const page = `<div id="list" style="height:100px;overflow:auto"><div style="height:1000px"></div></div><input id="q" value="old">
+<script>
+window.app = {
+  getState: function () { return JSON.stringify({ q: document.getElementById("q").value, top: document.getElementById("list").scrollTop }); },
+  restore: function (json) { if (!json) return "none"; var s = JSON.parse(json); document.getElementById("q").value = s.q; document.getElementById("list").scrollTop = s.top; return "ok"; }
+};
+</script>`;
+    const r = await runMeasured(page, {
+      vars: { state: "" },
+      onDocumentComplete: { steps: [{ call: "app.restore", args: ["$state"] }] },
+      steps: [{ fill: "new", into: "#q" }, { scroll: "#list", top: 300 }, { call: "app.getState", as: "state" }, { replaceDocument: { html: page } }, { snapshot: "after" }],
+    });
+    assert.deepEqual(r.pageErrors, []);
+    const restores = trace(r, "call").filter((c) => c.name === "app.restore").map((c) => c.value);
+    assert.deepEqual(restores, ["none", "ok"]);
+    const snap = trace(r, "snapshot")[0]!;
+    assert.equal(snap.controls.find((c: { id: string }) => c.id === "q").value, "new");
+    assert.equal(snap.scroll.containers[0].scrollTop, 300);
+  });
+
+  browserIt("warns when a link can't take focus for a key press", async () => {
+    const r = await runMeasured('<a data-action="go" id="go">Go</a><a href="#" data-action="ok" id="ok">Ok</a>', { steps: [{ press: "Enter", on: "#go" }] });
+    assert.ok(issueIds(r).includes("run.focusNotApplied"));
+    const ok = await runMeasured('<a href="#" data-action="ok" id="ok">Ok</a>', { steps: [{ press: "Enter", on: "#ok" }] });
+    assert.ok(!issueIds(ok).includes("run.focusNotApplied"));
+  });
+
+  browserIt("records lifecycle in page order and DocumentComplete after DOMContentLoaded", async () => {
+    const r = await runMeasured("<p>x</p>");
+    const order = (r.host.trace as { type: string }[]).map((e) => e.type).filter((t) => ["domcontentloaded", "load", "DocumentComplete"].includes(t));
+    assert.equal(order.indexOf("domcontentloaded"), 0);
+    assert.ok(order.indexOf("load") > 0);
+    assert.equal(trace(r, "DocumentComplete")[0]!.source, "measured");
+  });
+
+  browserIt("removes APIs the profile measured as missing, and only notes unsimulated features the page uses", async () => {
+    const r = await runMeasured('<script>window.app = { f: function () { return typeof fetch + "," + typeof ResizeObserver; } };</script>', { steps: [{ call: "app.f" }] });
+    assert.equal(trace(r, "call")[0]!.value, "undefined,undefined");
+    assert.ok(!issueIds(r).includes("run.notSimulated"));
+    const table = await runMeasured("<style>@media (max-width: 9999px) { td { display: block } }</style><table><tr><td>a</td><td>b</td></tr></table>");
+    const notes = table.issues.filter((i) => i.id === "run.notSimulated");
+    assert.deepEqual(notes.map((i) => i.severity), ["warning"]);
+  });
+});

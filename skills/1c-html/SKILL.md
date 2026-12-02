@@ -14,7 +14,7 @@ Use whichever is available, in this order:
 1. **MCP tools** (server `onec-html`): `get_rules`, `lint_html`, `run_page`, `list_profiles`, `show_profile`.
 2. **CLI**: `npx -y github:Jetvac/1C-HTML_Engine-AgentModule <command>`, or `node dist/cli.js <command>` inside a clone.
    - `lint page.html --format json` (exit 1 = errors)
-   - `run page.html --format json --screenshot page.png [--scenario s.json]` (needs `npx playwright install webkit` once)
+   - `run page.html --format json --screenshot page.png [--viewport 480x700] [--scenario s.json]` (needs `install-browser` once)
    - `profile list`, `profile show <id> --format json`
 3. **Rules only**: [AGENTS.md](../../AGENTS.md) in the repository.
 
@@ -23,13 +23,13 @@ Use whichever is available, in this order:
 1. **Pick a profile.** Ask which platform build and client the page targets. If nobody knows, use the default and say so. Decide on purpose whether the page has `<!doctype html>`: with no doctype, 1C adds an HTML 4.0 Transitional one and the page runs in quirks mode. With a doctype, use the `-standards` profile.
 2. **Write the page** following the rules (`get_rules` or AGENTS.md §3–4). Inline everything. Use one classic `<script>` with no `?.`, `??` or modules. Don't touch storage. Use text inputs, not `type="date"`. Use margins, not flex `gap`. Don't restack tables in quirks mode. Use `data-action` anchors and `СтандартнаяОбработка = Ложь` for the bridge.
 3. **Lint.** Fix every `error`. For each `warning`, apply the fallback or say why you didn't.
-4. **Run** when the page has scripts, layout that depends on width, or bridge calls. Use a scenario to drive clicks and BSL reactions. Check `pageErrors`, `issues`, `host.trace` and the screenshot.
+4. **Run** when the page has scripts, layout that depends on width, or bridge calls. Run every width the form can have (default 641×759; `--viewport` or a `resize` step). Use a scenario to drive clicks and BSL reactions. Check `pageErrors`, `issues`, `host.trace` and the screenshot.
 5. **Report.** List the `not-tested` features you relied on and the fallbacks you used. Say that emulator results are **simulated**: only a run inside real 1C is measured.
 
 ## Status list (default profile)
 
 <!-- BEGIN status:win-x86-8.3.27.1508-thin -->
-_Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27.1508-thin.json) by `onec-html docs build`; do not edit by hand. 18 fail, 1 degraded, 2 not-tested, 77 pass. Full table: [docs/profiles/win-x86-8.3.27.1508-thin.md](../../docs/profiles/win-x86-8.3.27.1508-thin.md)._
+_Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27.1508-thin.json) by `onec-html docs build`; do not edit by hand. 18 fail, 1 degraded, 3 not-tested, 77 pass. Full table: [docs/profiles/win-x86-8.3.27.1508-thin.md](../../docs/profiles/win-x86-8.3.27.1508-thin.md)._
 
 **Does not work:**
 - `html.element.dialog` — <dialog> element. Instead: Positioned <div> overlay managed by your own script.
@@ -54,5 +54,5 @@ _Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x8
 **Degraded (use the fallback):**
 - `html.input.date` — Native <input type="date">. Instead: <input type="text"> with an explicit format (e.g. DD.MM.YYYY), a placeholder and JS/host validation.
 
-**Not tested:** `resource.externalUrl`, `bridge.onClick.keyboard`
+**Not tested:** `resource.externalUrl`, `bridge.onClick.keyboard`, `bridge.onClick.listenerOrder`
 <!-- END status:win-x86-8.3.27.1508-thin -->

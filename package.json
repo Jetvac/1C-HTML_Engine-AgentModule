@@ -42,6 +42,7 @@
     "AGENTS.md",
     "docs",
     "probe",
-    "skills"
+    "skills",
+    "fixtures"
   ]
 }

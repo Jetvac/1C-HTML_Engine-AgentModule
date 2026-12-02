@@ -9,7 +9,7 @@ import { Linter, type LintInput } from "./lint/index.js";
 
 const USAGE = `Usage:
   onec-html lint <file...|-> [--profile <id|path.json>] [--format text|json] [--fail-on error|warning|never] [--kind html|css|js]
-  onec-html run <file|-> [--profile <id|path.json>] [--mode generated|template] [--raw] [--screenshot out.png] [--full-page]
+  onec-html run <file|-> [--profile <id|path.json>] [--viewport 480x700] [--mode generated|template] [--raw] [--screenshot out.png] [--full-page]
                          [--scenario s.json] [--browser webkit|chromium] [--settle <ms>] [--allow-network]
                          [--format text|json] [--fail-on ...]
   onec-html run --url <url> [same options]
@@ -18,19 +18,20 @@ const USAGE = `Usage:
   onec-html probe import <report.json...> [--id <profile-id>] [--dry-run]
   onec-html profile list [--format text|json]
   onec-html profile show [<id>] [--format text|json]
+  onec-html install-browser [webkit|chromium]
   onec-html docs build | check
   onec-html mcp
 
 lint  Checks HTML/CSS/JS statically for features the target 1C HTML Document Field does not support.
-run   Loads the page in Playwright WebKit with the profile's simulations (viewport, storage throwing,
-      date input downgrade). It reports document mode, errors, blocked requests and overflow, and
-      includes the lint result. All run results are SIMULATED, not measured in 1C.
+run   Loads the page in Playwright WebKit with the profile's simulations (storage throwing, date input
+      downgrade, missing APIs removed) in a 641x759 field; --viewport sets another size.
+      It reports document mode, errors, blocked requests and overflow, and includes the lint result. All run results are SIMULATED, not measured in 1C.
       Modes: generated (default; like a BSL-generated string, no base URL) or template (serves the
       file's folder on 127.0.0.1 so relative assets load). --raw turns simulations off for comparison.
       A mock 1C host fires ДокументСформирован, turns data-action anchor clicks into OnClick,
       and runs the --scenario: user steps (click, press, type, ...) and BSL-like reactions
       (call page functions, patch nodes, replace the document). See docs/scenarios.md.
-      Needs a browser once: npx playwright install webkit
+      Needs a browser once: onec-html install-browser
 
 probe Builds and runs the 1C probe (an external data processor hosting a self-checking page) and imports
       its report as profiles. Needs 1C:Enterprise on this machine for build/run. See docs/probe.md.
@@ -68,6 +69,7 @@ async function main(argv: string[]): Promise<number> {
       settle: { type: "string" },
       "allow-network": { type: "boolean" },
       scenario: { type: "string" },
+      viewport: { type: "string" },
       out: { type: "string" },
       platform: { type: "string" },
       "sources-only": { type: "boolean" },
@@ -127,6 +129,7 @@ async function main(argv: string[]): Promise<number> {
       fullPage: values["full-page"],
       allowNetwork: values["allow-network"],
       scenario,
+      viewport: values.viewport,
     });
     console.log(format === "json" ? JSON.stringify(report, null, 2) : formatRunText(report, { color: process.stdout.isTTY }));
     return failed(report.summary, failOn) ? 1 : 0;
@@ -205,6 +208,18 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     throw new UsageError("profile needs list or show");
+  }
+
+  if (command === "install-browser") {
+    const engine = rest[0] ?? "webkit";
+    if (engine !== "webkit" && engine !== "chromium") throw new UsageError(`Unknown browser ${engine}`);
+    // Use this package's own Playwright, so the browser build matches it (a global npx playwright may differ).
+    const { createRequire } = await import("node:module");
+    const { spawnSync } = await import("node:child_process");
+    const { dirname, join } = await import("node:path");
+    const dir = dirname(createRequire(import.meta.url).resolve("playwright/package.json"));
+    const r = spawnSync(process.execPath, [join(dir, "cli.js"), "install", engine], { stdio: "inherit" });
+    return r.status ?? 2;
   }
 
   if (command === "docs") {
