@@ -1,0 +1,586 @@
+{
+  "kind": "onec-verify",
+  "version": "1",
+  "host": {
+    "platform": "8.3.27.1508",
+    "platformType": "Windows x86",
+    "osVersion": "Microsoft Windows 11 version 10.0  (Build 26200)",
+    "client": "thin",
+    "compatibilityMode": "НеИспользовать",
+    "locale": "ru_RU",
+    "viewer": ""
+  },
+  "trace": [
+    {
+      "t": 1249,
+      "generation": 0,
+      "type": "calibration",
+      "ok": true,
+      "targetWidth": 641,
+      "targetHeight": 759,
+      "width": 639,
+      "height": 760,
+      "fieldWidth": 64,
+      "fieldHeight": 30
+    },
+    {
+      "t": 1249,
+      "generation": 1,
+      "type": "load-document",
+      "chars": 8276,
+      "doc": "main"
+    },
+    {
+      "t": 1282,
+      "generation": 1,
+      "type": "DocumentComplete"
+    },
+    {
+      "t": 1291,
+      "generation": 1,
+      "type": "reaction-start",
+      "label": "steps"
+    },
+    {
+      "t": 1291,
+      "generation": 1,
+      "type": "reaction-start",
+      "label": "onDocumentComplete (generation 1)"
+    },
+    {
+      "t": 1291,
+      "generation": 1,
+      "type": "step",
+      "source": "onDocumentComplete (generation 1)",
+      "kind": "call",
+      "step": "{\"call\":\"app.render\",\"args\":[\"{\\\"items\\\":[\\\"a\\\",\\\"b\\\"]}\"]}"
+    },
+    {
+      "t": 1294,
+      "generation": 1,
+      "type": "call",
+      "name": "app.render",
+      "args": [
+        "{\"items\":[\"a\",\"b\"]}"
+      ],
+      "outcome": "ok",
+      "hostMs": 0,
+      "resultType": "Строка",
+      "primitive": true,
+      "value": "rendered:1"
+    },
+    {
+      "t": 1294,
+      "generation": 1,
+      "type": "reaction-end",
+      "label": "onDocumentComplete (generation 1)"
+    },
+    {
+      "t": 1294,
+      "generation": 1,
+      "type": "step",
+      "source": "steps",
+      "kind": "call",
+      "step": "{\"call\":\"app.echo\",\"args\":[{\"$undefined\":true}]}"
+    },
+    {
+      "t": 1297,
+      "generation": 1,
+      "type": "call",
+      "name": "app.echo",
+      "args": [
+        null
+      ],
+      "outcome": "ok",
+      "hostMs": 0,
+      "resultType": "Строка",
+      "primitive": true,
+      "value": "undefined"
+    },
+    {
+      "t": 1297,
+      "generation": 1,
+      "type": "step",
+      "source": "steps",
+      "kind": "call",
+      "step": "{\"call\":\"app.echo\",\"args\":[0]}"
+    },
+    {
+      "t": 1299,
+      "generation": 1,
+      "type": "call",
+      "name": "app.echo",
+      "args": [
+        0
+      ],
+      "outcome": "ok",
+      "hostMs": 0,
+      "resultType": "Строка",
+      "primitive": true,
+      "value": "number:0"
+    },
+    {
+      "t": 1299,
+      "generation": 1,
+      "type": "step",
+      "source": "steps",
+      "kind": "call",
+      "step": "{\"call\":\"app.missing\"}"
+    },
+    {
+      "t": 1302,
+      "generation": 1,
+      "type": "call",
+      "name": "app.missing",
+      "args": [],
+      "outcome": "missing-function"
+    },
+    {
+      "t": 1302,
+      "generation": 1,
+      "type": "step",
+      "source": "steps",
+      "kind": "page",
+      "step": "{\"click\":\"#open-icon\"}"
+    },
+    {
+      "t": 1316,
+      "generation": 1,
+      "type": "OnClick",
+      "href": "e1c://filev/<infobase>",
+      "anchorId": "open",
+      "elementId": "open-icon",
+      "elementTag": "SPAN",
+      "eventType": "click",
+      "eventIsTrusted": "Нет",
+      "action": "open",
+      "payload": "{\"id\":\"7\"}",
+      "attributes": {},
+      "standardProcessing": false
+    },
+    {
+      "t": 1316,
+      "generation": 1,
+      "type": "reaction-start",
+      "label": "onClick open"
+    },
+    {
+      "t": 1316,
+      "generation": 1,
+      "type": "page-action",
+      "action": "click",
+      "selector": "#open-icon",
+      "outcome": "ok"
+    },
+    {
+      "t": 1316,
+      "generation": 1,
+      "type": "step",
+      "source": "onClick open",
+      "kind": "setProperty",
+      "step": "{\"setInnerHTML\":{\"id\":\"list\",\"html\":\"<b>opened</b>\"}}"
+    },
+    {
+      "t": 1320,
+      "generation": 1,
+      "type": "host-dom",
+      "id": "list",
+      "property": "innerHTML",
+      "found": true,
+      "readBack": "<b>opened</b>"
+    },
+    {
+      "t": 1320,
+      "generation": 1,
+      "type": "reaction-end",
+      "label": "onClick open"
+    },
+    {
+      "t": 1320,
+      "generation": 1,
+      "type": "step",
+      "source": "steps",
+      "kind": "page",
+      "step": "{\"click\":\"#auto\"}"
+    },
+    {
+      "t": 1329,
+      "generation": 1,
+      "type": "OnClick",
+      "href": "e1c://filev/<infobase>",
+      "anchorId": "save",
+      "elementId": "save",
+      "elementTag": "A",
+      "eventType": "click",
+      "eventIsTrusted": "Нет",
+      "action": "save",
+      "payload": "{\"id\":\"42\",\"name\":\"Тест «кавычки» & co\"}",
+      "attributes": {},
+      "standardProcessing": false
+    },
+    {
+      "t": 1329,
+      "generation": 1,
+      "type": "reaction-start",
+      "label": "onClick save"
+    },
+    {
+      "t": 1333,
+      "generation": 1,
+      "type": "OnClick",
+      "href": null,
+      "anchorId": null,
+      "elementId": "auto",
+      "elementTag": "BUTTON",
+      "eventType": "click",
+      "eventIsTrusted": "Нет",
+      "action": null,
+      "payload": null,
+      "attributes": {},
+      "standardProcessing": true
+    },
+    {
+      "t": 1333,
+      "generation": 1,
+      "type": "page-action",
+      "action": "click",
+      "selector": "#auto",
+      "outcome": "ok"
+    },
+    {
+      "t": 1333,
+      "generation": 1,
+      "type": "step",
+      "source": "onClick save",
+      "kind": "wait",
+      "step": "delayMs 30"
+    },
+    {
+      "t": 1448,
+      "generation": 1,
+      "type": "step",
+      "source": "onClick save",
+      "kind": "setProperty",
+      "step": "{\"setValue\":{\"id\":\"qty\",\"value\":\"$payload\"}}"
+    },
+    {
+      "t": 1451,
+      "generation": 1,
+      "type": "host-dom",
+      "id": "qty",
+      "property": "value",
+      "found": true,
+      "readBack": "{\"id\":\"42\",\"name\":\"Тест «кавычки» & co\"}"
+    },
+    {
+      "t": 1451,
+      "generation": 1,
+      "type": "step",
+      "source": "onClick save",
+      "kind": "replaceDocument",
+      "step": "{\"replaceDocument\":{\"file\":\"D:\\\\GitProjects\\\\1C-HTML_Engine-AgentModule\\\\fixtures\\\\host\\\\bridge.html\"}}"
+    },
+    {
+      "t": 1458,
+      "generation": 2,
+      "type": "load-document",
+      "chars": 8276,
+      "doc": "d1"
+    },
+    {
+      "t": 1458,
+      "generation": 2,
+      "type": "step",
+      "source": "onClick save",
+      "kind": "call",
+      "step": "{\"call\":\"app.focusQty\"}"
+    },
+    {
+      "t": 1458,
+      "generation": 2,
+      "type": "stale-reaction",
+      "source": "onClick save",
+      "fromGeneration": 1
+    },
+    {
+      "t": 1461,
+      "generation": 2,
+      "type": "call",
+      "name": "app.focusQty",
+      "args": [],
+      "outcome": "ok",
+      "hostMs": 1,
+      "resultType": "Строка",
+      "primitive": true,
+      "value": "{\"id\":\"42\",\"name\":\"Тест «кавычки» & co\"}"
+    },
+    {
+      "t": 1461,
+      "generation": 2,
+      "type": "reaction-end",
+      "label": "onClick save"
+    },
+    {
+      "t": 1461,
+      "generation": 2,
+      "type": "step",
+      "source": "steps",
+      "kind": "getElementById",
+      "step": "{\"getElementById\":\"nope\"}"
+    },
+    {
+      "t": 1463,
+      "generation": 2,
+      "type": "host-dom",
+      "id": "nope",
+      "found": false
+    },
+    {
+      "t": 1463,
+      "generation": 2,
+      "type": "step",
+      "source": "steps",
+      "kind": "page",
+      "step": "{\"click\":\"#save\"}"
+    },
+    {
+      "t": 1469,
+      "generation": 2,
+      "type": "OnClick",
+      "href": "e1c://filev/<infobase>",
+      "anchorId": "save",
+      "elementId": "save",
+      "elementTag": "A",
+      "eventType": "click",
+      "eventIsTrusted": "Нет",
+      "action": "save",
+      "payload": "{\"id\":\"42\",\"name\":\"Тест «кавычки» & co\"}",
+      "attributes": {},
+      "standardProcessing": false
+    },
+    {
+      "t": 1469,
+      "generation": 2,
+      "type": "reaction-start",
+      "label": "onClick save"
+    },
+    {
+      "t": 1469,
+      "generation": 2,
+      "type": "page-action",
+      "action": "click",
+      "selector": "#save",
+      "outcome": "ok"
+    },
+    {
+      "t": 1469,
+      "generation": 2,
+      "type": "step",
+      "source": "onClick save",
+      "kind": "wait",
+      "step": "delayMs 30"
+    },
+    {
+      "t": 1654,
+      "generation": 2,
+      "type": "step",
+      "source": "onClick save",
+      "kind": "setProperty",
+      "step": "{\"setValue\":{\"id\":\"qty\",\"value\":\"$payload\"}}"
+    },
+    {
+      "t": 1656,
+      "generation": 2,
+      "type": "host-dom",
+      "id": "qty",
+      "property": "value",
+      "found": true,
+      "readBack": "{\"id\":\"42\",\"name\":\"Тест «кавычки» & co\"}"
+    },
+    {
+      "t": 1656,
+      "generation": 2,
+      "type": "step",
+      "source": "onClick save",
+      "kind": "replaceDocument",
+      "step": "{\"replaceDocument\":{\"file\":\"D:\\\\GitProjects\\\\1C-HTML_Engine-AgentModule\\\\fixtures\\\\host\\\\bridge.html\"}}"
+    },
+    {
+      "t": 1661,
+      "generation": 3,
+      "type": "load-document",
+      "chars": 8276,
+      "doc": "d1"
+    },
+    {
+      "t": 1661,
+      "generation": 3,
+      "type": "step",
+      "source": "onClick save",
+      "kind": "call",
+      "step": "{\"call\":\"app.focusQty\"}"
+    },
+    {
+      "t": 1661,
+      "generation": 3,
+      "type": "stale-reaction",
+      "source": "onClick save",
+      "fromGeneration": 2
+    },
+    {
+      "t": 1664,
+      "generation": 3,
+      "type": "call",
+      "name": "app.focusQty",
+      "args": [],
+      "outcome": "ok",
+      "hostMs": 0,
+      "resultType": "Строка",
+      "primitive": true,
+      "value": "{\"id\":\"42\",\"name\":\"Тест «кавычки» & co\"}"
+    },
+    {
+      "t": 1664,
+      "generation": 3,
+      "type": "reaction-end",
+      "label": "onClick save"
+    },
+    {
+      "t": 1664,
+      "generation": 3,
+      "type": "step",
+      "source": "steps",
+      "kind": "snapshot",
+      "step": "{\"snapshot\":\"after save\"}"
+    },
+    {
+      "t": 1669,
+      "generation": 3,
+      "type": "snapshot",
+      "label": "after save",
+      "state": "{\"found\":true,\"text\":\" opened Сохранить [>] Открыть ? auto var renders = 0; window.app = { render: function (json) { var data = JSON.parse(json); var list = document.getElementById(\\\"list\\\"); list.textContent = \\\"\\\"; for (var i = 0; i < data.items.length; i++) { var div = document.createElement(\\\"div\\\"); div.textContent = data\",\"activeElement\":\"#qty\"}"
+    },
+    {
+      "t": 1669,
+      "generation": 3,
+      "type": "reaction-end",
+      "label": "steps"
+    }
+  ],
+  "pages": [
+    {
+      "generation": 1,
+      "report": {
+        "document": {
+          "compatMode": "BackCompat",
+          "doctype": "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\">",
+          "title": "bridge fixture",
+          "viewport": {
+            "innerWidth": 639,
+            "innerHeight": 760,
+            "devicePixelRatio": 1.25
+          },
+          "scrollingElement": "body",
+          "content": {
+            "scrollWidth": 639,
+            "scrollHeight": 760
+          },
+          "horizontalOverflow": false,
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/605.1 (KHTML, like Gecko) V8WebKit",
+          "timing": {
+            "domContentLoadedMs": 10,
+            "loadMs": 66
+          }
+        },
+        "errors": [],
+        "console": [],
+        "resources": [],
+        "dialogs": [],
+        "documentComplete": [
+          {
+            "generation": 1,
+            "t": 24,
+            "afterDomContentLoaded": true,
+            "loadAlreadyFired": false
+          }
+        ]
+      }
+    },
+    {
+      "generation": 2,
+      "report": {
+        "document": {
+          "compatMode": "BackCompat",
+          "doctype": "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\">",
+          "title": "bridge fixture",
+          "viewport": {
+            "innerWidth": 639,
+            "innerHeight": 760,
+            "devicePixelRatio": 1.25
+          },
+          "scrollingElement": "body",
+          "content": {
+            "scrollWidth": 639,
+            "scrollHeight": 760
+          },
+          "horizontalOverflow": false,
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/605.1 (KHTML, like Gecko) V8WebKit",
+          "timing": {
+            "domContentLoadedMs": 10,
+            "loadMs": 66
+          }
+        },
+        "errors": [],
+        "console": [],
+        "resources": [],
+        "dialogs": [],
+        "documentComplete": [
+          {
+            "generation": 1,
+            "t": 24,
+            "afterDomContentLoaded": true,
+            "loadAlreadyFired": false
+          }
+        ]
+      }
+    },
+    {
+      "generation": 3,
+      "report": {
+        "document": {
+          "compatMode": "BackCompat",
+          "doctype": "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\">",
+          "title": "bridge fixture",
+          "viewport": {
+            "innerWidth": 639,
+            "innerHeight": 760,
+            "devicePixelRatio": 1.25
+          },
+          "scrollingElement": "body",
+          "content": {
+            "scrollWidth": 639,
+            "scrollHeight": 760
+          },
+          "horizontalOverflow": false,
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/605.1 (KHTML, like Gecko) V8WebKit",
+          "timing": {
+            "domContentLoadedMs": 10,
+            "loadMs": 66
+          }
+        },
+        "errors": [],
+        "console": [],
+        "resources": [],
+        "dialogs": [],
+        "documentComplete": [
+          {
+            "generation": 1,
+            "t": 24,
+            "afterDomContentLoaded": true,
+            "loadAlreadyFired": false
+          }
+        ]
+      }
+    }
+  ]
+}

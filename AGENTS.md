@@ -137,6 +137,11 @@ Value conversion (measured):
 
 **Lifecycle.** `ДокументСформирован` fires **after `DOMContentLoaded` and before `load`**. So inline scripts have already run, but images and other loads may not be finished. Do initialization in your inline script, and keep the host's DocumentComplete calls idempotent. Every HTML replacement is a new document and window: node references and page state from before are gone.
 
+**Setting the field's HTML** (measured with `onec-html verify`, 8.3.27 thin client):
+- **The string must contain `<html`** (any case). Otherwise 1C treats it as a URL and navigates to it: `ПолеHTML = "<p>Привет</p>"` shows an error page. A doctype, `<head>` or `<body>` alone is not enough. Always build a whole document: `<html>…</html>`.
+- **Setting the same string again does nothing.** No reload, no `ДокументСформирован`, and the page keeps its state. When you need a fresh document with the same content, change the string (e.g. a counter in a comment).
+- After `ПолеHTML = …`, the rest of the BSL handler runs before the new document loads: a page-function call on the next line still reaches the **old** document. Call the new page's functions in `ДокументСформирован`.
+
 ## 5. Workflow
 
 **Running the tool.** Without a clone: `npx -y github:Jetvac/1C-HTML_Engine-AgentModule <command>` (written as `onec-html <command>` below). In a clone, run `npm install` once, then `node dist/cli.js <command>`. With the portable build (no Node.js; see README), run `onec-html.exe <command>` from its folder; WebKit is already included. If the `onec-html` MCP server is connected, use its tools (`lint_html`, `run_page`, `show_profile`) instead. They take the same options and return the same JSON. To set up the server and rules for another agent (Codex, Cursor, VS Code, Windsurf/Devin) in a 1C project, see [docs/agents.md](docs/agents.md).
@@ -185,7 +190,15 @@ Value conversion (measured):
    - An unhandled `<a href>` click destroys the document (`run.documentLost`).
 
    For a profile that hasn't measured these, re-run with each value of the open host options (`documentComplete`, `replace`, `scriptClicks`, `unprovenClicks`). Your page should work under each. Initialization must be idempotent, and focus restore must survive a replacement.
-5. Report: list any `not-tested` features you relied on and the fallbacks you used. State that results from a browser or the emulator are **simulated**. Only a run inside real 1C is **measured**.
+5. **Verify in real 1C** when 1C:Enterprise is installed on this machine (Windows; the training edition works):
+   ```
+   onec-html verify path/to/page.html --scenario s.json --screenshot 1c.png --format json
+   ```
+   (MCP: `verify_page`.) It opens the thin client with a small processor, loads the page into a real HTML document field sized to `--viewport` (default 641×759), and plays the same scenario. The report has the same shape as `run`'s, with `evidence: "measured"`: page errors, console, `OnClick` / `ДокументСформирован` events, call results with their 1C types, timings, and a screenshot of the 1C window. Differences from `run`:
+   - Host steps (`call`, `set*`, `getElementById`, `replaceDocument`) are real BSL. Inside a reaction, `replaceDocument` doesn't wait for the new document, because a BSL handler can't.
+   - User steps (`click`, `fill`, `press`, …) are dispatched by page script, so events have `isTrusted = false` and keys have no default action. `resize` is skipped.
+   - It takes 10–30 s and a 1C window opens and closes. Run it before you call a page done, and whenever `run` and your expectations disagree.
+6. Report: list any `not-tested` features you relied on and the fallbacks you used. State whether results are **simulated** (browser, emulator) or **measured** (`verify`, or a run in the user's 1C).
 
 ## 6. If you find a discrepancy
 

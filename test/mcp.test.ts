@@ -50,7 +50,7 @@ describe("mcp server", { timeout: 60_000 }, () => {
 
   it("lists the tools", async () => {
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((t) => t.name).sort(), ["get_rules", "lint_html", "list_profiles", "preview_page", "run_page", "show_profile"]);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ["get_rules", "lint_html", "list_profiles", "preview_page", "run_page", "show_profile", "verify_page"]);
   });
 
   it("lints inline html against the default profile", async () => {

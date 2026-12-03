@@ -12,6 +12,7 @@ Give your agent a link to this repository. It should start with [AGENTS.md](AGEN
 | [docs/profiles/](docs/profiles/README.md) | The same profiles as readable tables (generated) |
 | [docs/reference.md](docs/reference.md) | Engineering background and sources |
 | [docs/scenarios.md](docs/scenarios.md) | Mock 1C host scenario format |
+| [docs/verify.md](docs/verify.md) | Running a page in real 1C (`verify`) |
 | [docs/probe.md](docs/probe.md) | Measuring a real 1C client with the probe |
 | [probe/](probe/) | Probe page and 1C form module |
 | [docs/agents.md](docs/agents.md) | Setting up Claude Code, Codex, Cursor, VS Code, Windsurf/Devin |
@@ -68,6 +69,14 @@ With `--scenario`, a mock 1C host fires `ДокументСформирован`
 
 `run` loads the page in Playwright WebKit in a 641×759 field (`--viewport 480x700` for another size) with the profile's simulations, blocks requests to other hosts, and reports document mode, uncaught errors, console output, horizontal overflow, simulation events and the lint summary. Results are **simulated**: Playwright WebKit is a modern engine, not 1C's V8WebKit.
 
+## Verify (the page in real 1C)
+
+```
+node dist/cli.js verify page.html --scenario s.json --screenshot 1c.png   # needs 1C:Enterprise on this machine (the training edition works)
+```
+
+Runs the page in a real HTML document field: it opens the thin client with a small processor (built once and cached), sizes the field to `--viewport` (default 641×759), and plays the same scenario as `run`. The report is `run`'s shape with measured results: page errors, console, `OnClick` / `ДокументСформирован`, call results with 1C types, timings and a screenshot of the 1C window. See [docs/verify.md](docs/verify.md).
+
 ## Probe (measuring real 1C)
 
 ```
@@ -86,6 +95,7 @@ Setup for each client (Claude Code, Codex, Cursor, VS Code, Windsurf/Devin), the
 **MCP server.** `onec-html mcp` serves these tools on stdio:
 - `get_rules`, `lint_html`
 - `run_page`: inline screenshot, test data and size sweeps, performance timings
+- `verify_page`: the same page and scenario in real 1C (measured)
 - `preview_page`: opens a visible window for the user
 - `list_profiles`, `show_profile` For Claude Code:
 

@@ -9,6 +9,8 @@ Everything it does goes into an ordered trace.
 
 The mock host is a **model**. Where the profile has measured how 1C behaves, the host follows the profile. Everything else comes from the `host` options and is listed under `assumptions` in the report. Test the variants your page must survive, then confirm in real 1C.
 
+`onec-html verify page.html --scenario s.json` plays the same file in a real 1C field ([docs/verify.md](verify.md)). Host steps run as real BSL, user steps are dispatched by page script, and inside a reaction `replaceDocument` doesn't wait for the new document (a BSL handler can't).
+
 ## File format
 
 ```json

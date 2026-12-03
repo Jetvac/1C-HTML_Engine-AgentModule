@@ -17,10 +17,11 @@ HTML shown in a 1C:Enterprise HTML Document Field (`Поле HTML-докумен
    - Don't restack tables with `display: block`; render a separate narrow layout.
    - Inline every asset; don't load external URLs.
    - Without `<!doctype html>`, 1C adds an HTML 4.0 Transitional doctype and the page runs in quirks mode. Decide this on purpose.
-3. **Bridge.** Clicks raise `ПриНажатии`. Mark commands with `<a href="#" data-action="…" data-payload='{…}'>`, and in BSL set `СтандартнаяОбработка = Ложь` for every link; otherwise the field navigates away and the document is lost. Call page functions through `Элементы.Поле.Документ.defaultView`. Pass one JSON string in and get a string out; a BSL `Дата` arrives as `undefined`. `ДокументСформирован` fires after `DOMContentLoaded` and before `load`.
+   - The string you assign must contain `<html`; otherwise 1C loads it as a URL. Assigning the same string again reloads nothing.
+3. **Bridge.** Clicks raise `ПриНажатии`. Mark commands with `<a href="#" data-action="…" data-payload='{…}'>`, and in BSL set `СтандартнаяОбработка = Ложь` for every link; otherwise the field navigates away and the document is lost. Call page functions through `Элементы.Поле.Документ.defaultView`. Pass one JSON string in and get a string out; a BSL `Дата` arrives as `undefined`. `ДокументСформирован` fires after `DOMContentLoaded` and before `load`; call the new page's functions there, because a call right after `ПолеHTML = …` still reaches the old document.
 4. **Check.**
    - Lint every page (`lint_html`, or `onec-html lint page.html`) and fix every error.
    - If the page has scripts, width-dependent layout or bridge calls, also run it in the emulator (`run_page`, or `onec-html run page.html --scenario s.json`).
-   - Emulator results are simulated: only a run in real 1C is measured.
+   - Emulator results are simulated. If 1C:Enterprise is installed, confirm in real 1C with `verify_page` (or `onec-html verify page.html --scenario s.json`).
 
 Without MCP, the CLI is `npx -y github:Jetvac/1C-HTML_Engine-AgentModule <command>`. Without Node.js, use `onec-html.exe <command>` from the portable build.

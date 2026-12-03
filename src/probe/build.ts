@@ -11,6 +11,16 @@ const NAME = "OnecHtmlProbe";
 const FORM = "Форма";
 const XML_VERSION = "2.17";
 
+/** An external data processor with one managed form ("Форма"). */
+export interface ProcessorSpec {
+  name: string;
+  title: string;
+  /** Fixed IDs so rebuilt sources are stable. */
+  ids: { processor: string; objectId: string; typeId: string; valueId: string; form: string };
+  formXml: string;
+  module: string;
+}
+
 // Fixed IDs so rebuilt sources are stable.
 const ID = {
   processor: "a3c2f0b8-4e1d-4f2a-9b7c-1d2e3f4a5b60",
@@ -20,15 +30,19 @@ const ID = {
   form: "e7a6b4fc-8c5b-4d6e-9fb0-5b6c7d8e9fa4",
 };
 
+export { XML_VERSION, FORM };
+
 const NS =
   'xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"';
-const FORM_NS =
+export const FORM_NS =
   'xmlns="http://v8.1c.ru/8.3/xcf/logform" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:dcscor="http://v8.1c.ru/8.1/data-composition-system/core" xmlns:dcssch="http://v8.1c.ru/8.1/data-composition-system/schema" xmlns:dcsset="http://v8.1c.ru/8.1/data-composition-system/settings" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"';
 
-const ru = (text: string) => `<v8:item><v8:lang>ru</v8:lang><v8:content>${text}</v8:content></v8:item>`;
-const stringType = `<Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>0</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type>`;
+export const ru = (text: string) => `<v8:item><v8:lang>ru</v8:lang><v8:content>${text}</v8:content></v8:item>`;
+export const stringType = `<Type><v8:Type>xs:string</v8:Type><v8:StringQualifiers><v8:Length>0</v8:Length><v8:AllowedLength>Variable</v8:AllowedLength></v8:StringQualifiers></Type>`;
 
-function processorXml(): string {
+function processorXml(spec: ProcessorSpec): string {
+  const ID = spec.ids;
+  const NAME = spec.name;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject ${NS} version="${XML_VERSION}">
 	<ExternalDataProcessor uuid="${ID.processor}">
@@ -44,7 +58,7 @@ function processorXml(): string {
 		</InternalInfo>
 		<Properties>
 			<Name>${NAME}</Name>
-			<Synonym>${ru("onec-html probe")}</Synonym>
+			<Synonym>${ru(spec.title)}</Synonym>
 			<Comment/>
 			<DefaultForm>ExternalDataProcessor.${NAME}.Form.${FORM}</DefaultForm>
 			<AuxiliaryForm/>
@@ -57,13 +71,14 @@ function processorXml(): string {
 `;
 }
 
-function formMetaXml(): string {
+function formMetaXml(spec: ProcessorSpec): string {
+  const ID = spec.ids;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject ${NS} version="${XML_VERSION}">
 	<Form uuid="${ID.form}">
 		<Properties>
 			<Name>${FORM}</Name>
-			<Synonym>${ru("onec-html probe")}</Synonym>
+			<Synonym>${ru(spec.title)}</Synonym>
 			<Comment/>
 			<FormType>Managed</FormType>
 			<IncludeHelpInContents>false</IncludeHelpInContents>
@@ -158,19 +173,36 @@ export function buildModule(): string {
 КонецФункции
 `;
   if (!template.includes("// @@PROBE_PAGE@@")) throw new Error("Module template lacks the // @@PROBE_PAGE@@ marker");
-  return template.replace("// @@PROBE_PAGE@@", fn);
+  return withCommon(template).replace("// @@PROBE_PAGE@@", fn);
 }
 
-/** Write the XML sources; returns the root XML file. */
+/** Insert probe/1c/Common.bsl (helpers shared by the probe and verify modules) at // @@COMMON@@. */
+export function withCommon(template: string): string {
+  if (!template.includes("// @@COMMON@@")) throw new Error("Module template lacks the // @@COMMON@@ marker");
+  const common = readFileSync(join(root, "probe", "1c", "Common.bsl"), "utf8");
+  return template.replace("// @@COMMON@@", () => common);
+}
+
+function probeSpec(): ProcessorSpec {
+  return { name: NAME, title: "onec-html probe", ids: ID, formXml: formXml(), module: buildModule() };
+}
+
+/** Write the probe's XML sources; returns the root XML file. */
 export function writeSources(dir: string): string {
+  return writeProcessorSources(dir, probeSpec());
+}
+
+/** Write a processor's XML sources; returns the root XML file. */
+export function writeProcessorSources(dir: string, spec: ProcessorSpec): string {
+  const NAME = spec.name;
   rmSync(dir, { recursive: true, force: true });
   const formDir = join(dir, NAME, "Forms", FORM, "Ext", "Form");
   mkdirSync(formDir, { recursive: true });
   const bom = "﻿";
-  writeFileSync(join(dir, `${NAME}.xml`), bom + processorXml());
-  writeFileSync(join(dir, NAME, "Forms", `${FORM}.xml`), bom + formMetaXml());
-  writeFileSync(join(dir, NAME, "Forms", FORM, "Ext", "Form.xml"), bom + formXml());
-  writeFileSync(join(formDir, "Module.bsl"), bom + buildModule().replace(/\r?\n/g, "\r\n"));
+  writeFileSync(join(dir, `${NAME}.xml`), bom + processorXml(spec));
+  writeFileSync(join(dir, NAME, "Forms", `${FORM}.xml`), bom + formMetaXml(spec));
+  writeFileSync(join(dir, NAME, "Forms", FORM, "Ext", "Form.xml"), bom + spec.formXml);
+  writeFileSync(join(formDir, "Module.bsl"), bom + spec.module.replace(/\r?\n/g, "\r\n"));
   return join(dir, `${NAME}.xml`);
 }
 
@@ -209,11 +241,21 @@ function designer(platform: string, args: string[], log: string): void {
 }
 
 export function buildEpf(platform: string, outDir: string): string {
+  return assembleEpf(platform, probeSpec(), outDir, join(outDir, "ib"));
+}
+
+/** Create the scratch file infobase if it doesn't exist. */
+export function ensureInfobase(platform: string, ib: string, logDir: string): void {
+  mkdirSync(logDir, { recursive: true });
+  if (!existsSync(join(ib, "1Cv8.1CD"))) designer(platform, ["CREATEINFOBASE", `File=${ib}`], join(logDir, "create.log"));
+}
+
+/** Write the sources and assemble <outDir>/<name>.epf with Designer in batch mode. */
+export function assembleEpf(platform: string, spec: ProcessorSpec, outDir: string, ib: string): string {
   mkdirSync(outDir, { recursive: true });
-  const src = writeSources(join(outDir, "src"));
-  const ib = join(outDir, "ib");
-  if (!existsSync(join(ib, "1Cv8.1CD"))) designer(platform, ["CREATEINFOBASE", `File=${ib}`], join(outDir, "create.log"));
-  const epf = join(outDir, `${NAME}.epf`);
+  const src = writeProcessorSources(join(outDir, "src"), spec);
+  ensureInfobase(platform, ib, outDir);
+  const epf = join(outDir, `${spec.name}.epf`);
   rmSync(epf, { force: true });
   designer(platform, ["DESIGNER", "/F", ib, "/LoadExternalDataProcessorOrReportFromFiles", src, epf], join(outDir, "build.log"));
   if (!existsSync(epf)) throw new Error(`Designer did not produce ${epf}. Log:\n${readFileSync(join(outDir, "build.log"), "utf8")}`);

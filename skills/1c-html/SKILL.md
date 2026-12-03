@@ -11,7 +11,7 @@ The field is not a modern browser. Before you write the page, read the rules. Ch
 
 Use whichever is available, in this order:
 
-1. **MCP tools** (server `onec-html`): `get_rules`, `lint_html`, `run_page`, `preview_page`, `list_profiles`, `show_profile`.
+1. **MCP tools** (server `onec-html`): `get_rules`, `lint_html`, `run_page`, `verify_page`, `preview_page`, `list_profiles`, `show_profile`.
 2. **CLI**: `npx -y github:Jetvac/1C-HTML_Engine-AgentModule <command>`, or `node dist/cli.js <command>` inside a clone, or `onec-html.exe <command>` from the portable build (no Node.js, WebKit included).
    - `lint page.html --format json` (exit 1 = errors)
    - `run page.html --format json --screenshot page.png [--viewport 480x700] [--scenario s.json]` (needs `install-browser` once)
@@ -21,12 +21,13 @@ Use whichever is available, in this order:
 ## Workflow
 
 1. **Pick a profile.** Ask which platform build and client the page targets. If nobody knows, use the default and say so. Decide on purpose whether the page has `<!doctype html>`: with no doctype, 1C adds an HTML 4.0 Transitional one and the page runs in quirks mode. With a doctype, use the `-standards` profile.
-2. **Write the page** following the rules (`get_rules` or AGENTS.md §3–4). Inline everything. Use one classic `<script>` with no `?.`, `??` or modules. Don't touch storage. Use text inputs, not `type="date"`. Use margins, not flex `gap`. Don't restack tables in quirks mode. Use `data-action` anchors and `СтандартнаяОбработка = Ложь` for the bridge.
+2. **Write the page** following the rules (`get_rules` or AGENTS.md §3–4). Inline everything. Use one classic `<script>` with no `?.`, `??` or modules. Don't touch storage. Use text inputs, not `type="date"`. Use margins, not flex `gap`. Don't restack tables in quirks mode. Use `data-action` anchors and `СтандартнаяОбработка = Ложь` for the bridge. The string BSL assigns must contain `<html` (otherwise 1C loads it as a URL), and assigning the same string again reloads nothing.
 3. **Lint.** Fix every `error`. For each `warning`, apply the fallback or say why you didn't.
 4. **Run** when the page has scripts, layout that depends on width, or bridge calls. Run every width the form can have (default 641×759; `--viewport` or a `resize` step). Use a scenario to drive clicks and BSL reactions. Check `pageErrors`, `issues`, `host.trace` and the screenshot.
 5. **Volume** when the page renders lists or tables from 1C data: give the scenario a data source and sweep sizes (`--data rows=rows.json --sweep count=100,1000,10000`, or `data`/`sweep` in `run_page`). Check `run.superlinear`, `run.slowCall` and `run.mainThreadStall`.
-6. **Show it** when the user asks to see the page: `preview <file>` in the background, or `preview_page`. It opens a visible window and reloads when you save the file.
-7. **Report.** List the `not-tested` features you relied on and the fallbacks you used. Say that emulator results are **simulated**: only a run inside real 1C is measured.
+6. **Verify in real 1C** when 1C:Enterprise is installed: `verify page.html --scenario s.json --screenshot 1c.png` or `verify_page`. Same scenario, real field, **measured** results (user steps are script-dispatched). Do this before you call the page done.
+7. **Show it** when the user asks to see the page: `preview <file>` in the background, or `preview_page`. It opens a visible window and reloads when you save the file.
+8. **Report.** List the `not-tested` features you relied on and the fallbacks you used. Say which results are **simulated** (emulator) and which are **measured** (verify).
 
 ## Status list (default profile)
 

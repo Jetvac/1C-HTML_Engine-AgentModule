@@ -15,6 +15,8 @@ const USAGE = `Usage:
                          [--data name=rows.json|gen.mjs ...] [--var name=value ...] [--sweep count=100,1000,10000]
   onec-html run --url <url> [same options]
   onec-html preview <file> [same options as run] [--no-watch]
+  onec-html verify <file|-> [--scenario s.json] [--data ...] [--var ...] [--viewport 641x759] [--screenshot out.png]
+                         [--platform <1cv8.exe>] [--timeout <s>] [--settle <ms>] [--rebuild] [--keep-job] [--format ...] [--fail-on ...]
   onec-html probe build [--platform <1cv8.exe>] [--out build/probe] [--sources-only]
   onec-html probe run [--manual] [--platform <1cv8.exe>] [--out build/probe]
   onec-html probe import <report.json...> [--id <profile-id>] [--dry-run]
@@ -43,12 +45,18 @@ preview
       look at and click. Host events print as they happen; saving the file replaces the document.
       Close the window, press Ctrl+C, or type q and Enter to get the report.
 
+verify
+      Runs the page in a real 1C HTML document field (MEASURED): starts the thin client with a small
+      processor, plays the same --scenario (BSL steps natively; user steps as script-dispatched events),
+      and reports errors, console, OnClick/ДокументСформирован, call results and a screenshot of the
+      1C window. Needs 1C:Enterprise on this machine (Windows; the training edition works).
+
 probe Builds and runs the 1C probe (an external data processor hosting a self-checking page) and imports
       its report as profiles. Needs 1C:Enterprise on this machine for build/run. See docs/probe.md.
 
 docs  Regenerates docs/profiles/*.md and the status blocks in AGENTS.md and skills/1c-html/SKILL.md from the
       profiles. "check" writes nothing and exits 1 if anything is stale.
-mcp   Runs an MCP server on stdio with the tools lint_html, run_page, list_profiles and show_profile.
+mcp   Runs an MCP server on stdio: get_rules, lint_html, run_page, verify_page, preview_page, list_profiles, show_profile.
 
 Use "-" to read from stdin. Default profile: ${DEFAULT_PROFILE}.
 Output is text on a terminal and JSON otherwise.
@@ -91,6 +99,9 @@ async function main(argv: string[]): Promise<number> {
       manual: { type: "boolean" },
       id: { type: "string" },
       "dry-run": { type: "boolean" },
+      timeout: { type: "string" },
+      rebuild: { type: "boolean" },
+      "keep-job": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -166,6 +177,36 @@ async function main(argv: string[]): Promise<number> {
     }
     const report = await runPage(runOptions);
     console.log(format === "json" ? JSON.stringify(report, null, 2) : formatRunText(report, { color: process.stdout.isTTY }));
+    return failed(report.summary, failOn) ? 1 : 0;
+  }
+
+  if (command === "verify") {
+    if (rest.length !== 1) throw new UsageError("verify needs exactly one file (or - for stdin)");
+    const file = rest[0]!;
+    const { verifyPage, formatVerifyText } = await import("./verify/index.js");
+    const { loadScenario } = await import("./emulator/scenario.js");
+    const { parseDataOption, parseVarOption } = await import("./emulator/testdata.js");
+    const timeout = values.timeout !== undefined ? Number(values.timeout) : undefined;
+    if (timeout !== undefined && !(timeout > 0)) throw new UsageError("--timeout must be a number of seconds");
+    const settleMs = values.settle !== undefined ? Number(values.settle) : undefined;
+    if (settleMs !== undefined && !(settleMs >= 0)) throw new UsageError("--settle must be a number of milliseconds");
+    const report = await verifyPage({
+      html: file === "-" ? readFileSync(0, "utf8") : readFileSync(file, "utf8"),
+      file: file === "-" ? "<stdin>" : file,
+      profile: loadProfile(values.profile),
+      scenario: values.scenario ? loadScenario(values.scenario) : undefined,
+      data: parseDataOption(values.data),
+      vars: parseVarOption(values.var),
+      viewport: values.viewport,
+      screenshot: values.screenshot,
+      platform: values.platform,
+      timeoutMs: timeout !== undefined ? timeout * 1000 : undefined,
+      settleMs,
+      rebuild: values.rebuild,
+      keepJob: values["keep-job"],
+      log: (line) => console.error(line),
+    });
+    console.log(format === "json" ? JSON.stringify(report, null, 2) : formatVerifyText(report, { color: process.stdout.isTTY }));
     return failed(report.summary, failOn) ? 1 : 0;
   }
 

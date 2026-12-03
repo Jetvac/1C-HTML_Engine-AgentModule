@@ -33,9 +33,10 @@ export const SERVER_INSTRUCTIONS =
   "(Поле HTML-документа: an old embedded WebKit with a BSL bridge), including HTML built as strings in BSL " +
   "modules or kept in templates (макеты). Call get_rules before writing such a page, then lint_html every page " +
   "and fix every error. Key limits: no fetch, localStorage, sessionStorage, ?., ??, modules, flex gap, <dialog> " +
-  "or type=date.\n\n" +
+  "or type=date. A string without <html> is loaded as a URL, not shown.\n\n" +
   "run_page loads the page in an emulator with a mock 1C host (scenarios, test data, size sweeps, timings); its " +
-  "results are SIMULATED, and only a run in real 1C is measured. preview_page opens a visible window for the user. " +
+  "results are SIMULATED. verify_page runs the same page and scenario in real 1C when it is installed (MEASURED). " +
+  "preview_page opens a visible window for the user. " +
   "show_profile lists what works in each platform build.";
 
 export function createServer(): McpServer {
@@ -131,6 +132,62 @@ export function createServer(): McpServer {
         const report = await runPage({ ...runOptions, screenshot: shot });
         const extra: Content[] = shot ? [{ type: "image", data: readFileSync(shot).toString("base64"), mimeType: "image/png" }] : [];
         return json({ ...report, screenshot: shot ? "(attached)" : undefined }, extra);
+      } catch (e) {
+        return fail((e as Error).message);
+      } finally {
+        if (tmp) rmSync(tmp, { recursive: true, force: true });
+      }
+    },
+  );
+
+  server.registerTool(
+    "verify_page",
+    {
+      title: "Run a page in real 1C",
+      description:
+        "Runs the page in a real 1C:Enterprise HTML document field on this machine (MEASURED, not simulated): starts the thin client with a small processor, " +
+        "plays the scenario (same format as run_page: BSL steps such as call/set*/replaceDocument run as real BSL; user steps such as click/fill are dispatched by page script, isTrusted false), " +
+        "and returns errors, console, OnClick/ДокументСформирован events, call results with 1C value types, timings and a screenshot of the 1C window. " +
+        "Use it to confirm what run_page found, before you call a page done. Needs 1C:Enterprise installed (Windows; the training edition works). Takes 10-30 s; a 1C window opens and closes.",
+      inputSchema: {
+        html: z.string().optional().describe("Page source text. Use this or path."),
+        path: z.string().optional().describe("Path to an .html file."),
+        profile: profileArg,
+        scenario: z.record(z.string(), z.unknown()).optional().describe("Scenario object (docs/scenarios.md), as for run_page."),
+        data: z.record(z.string(), z.unknown()).optional().describe("Test data sources by name, as for run_page."),
+        vars: z.record(z.string(), z.unknown()).optional().describe('Values for "$name" references in the scenario.'),
+        viewport: z.string().optional().describe('Field size to calibrate the 1C field to, e.g. "480x700". Default 641x759.'),
+        screenshot: z.boolean().optional().describe("Return a PNG of the 1C window at the end. Default true."),
+        platform: z.string().optional().describe("Path to 1cv8.exe or 1cv8t.exe. Default: the newest installed."),
+        timeoutSec: z.number().min(10).max(900).optional().describe("Give up after this many seconds. Default 120."),
+      },
+    },
+    async (args) => {
+      let tmp: string | undefined;
+      try {
+        const { text, file } = source(args);
+        const { verifyPage } = await import("./verify/index.js");
+        const { normalizeScenario } = await import("./emulator/scenario.js");
+        const baseDir = args.path ? dirname(resolve(args.path)) : process.cwd();
+        const scenario = args.scenario ? normalizeScenario(args.scenario, baseDir) : undefined;
+        const data = args.data && Object.fromEntries(Object.entries(args.data).map(([k, v]) => [k, typeof v === "string" ? resolve(baseDir, v) : (v as Record<string, unknown>)]));
+        if (args.screenshot !== false) tmp = mkdtempSync(join(tmpdir(), "onec-html-"));
+        const shot = tmp ? join(tmp, "1c.png") : undefined;
+        const report = await verifyPage({
+          html: text,
+          file,
+          profile: loadProfile(args.profile),
+          scenario,
+          data,
+          vars: args.vars,
+          viewport: args.viewport,
+          screenshot: shot,
+          platform: args.platform,
+          timeoutMs: args.timeoutSec ? args.timeoutSec * 1000 : undefined,
+        });
+        const ok = shot && report.screenshots.some((s) => s.path === shot && s.outcome.startsWith("ok"));
+        const extra: Content[] = ok ? [{ type: "image", data: readFileSync(shot).toString("base64"), mimeType: "image/png" }] : [];
+        return json({ ...report, screenshots: report.screenshots.map((s) => (s.path === shot ? { ...s, path: "(attached)" } : s)) }, extra);
       } catch (e) {
         return fail((e as Error).message);
       } finally {
