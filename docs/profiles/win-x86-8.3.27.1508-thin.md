@@ -4,7 +4,7 @@
 
 Windows x86, platform 8.3.27.1508, thin client, generated HTML without doctype (field adds HTML 4.0 Transitional → quirks) **(default profile)**
 
-Source: [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27.1508-thin.json). Provenance: **probe-run**, 2026-12-02. Produced by onec-html probe import. Viewport is the HTML field size in the probe form, not a fixed property of the client. Merged from 2 probe reports. host.stringWithoutHtmlTag, host.sameHtml and host.replaceTiming were measured with onec-html verify on 2026-12-03.
+Source: [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27.1508-thin.json). Provenance: **probe-run**, 2026-12-03. Produced by onec-html probe import. Viewport is the HTML field size in the probe form, not a fixed property of the client. Merged from 3 probe reports. host.stringWithoutHtmlTag, host.sameHtml and host.replaceTiming were measured with onec-html verify on 2026-12-03.
 
 ## Target
 
@@ -42,7 +42,7 @@ Source: [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27
 
 ## Features
 
-18 fail, 1 degraded, 3 not-tested, 77 pass.
+19 fail, 1 degraded, 81 pass.
 
 ### html
 
@@ -51,6 +51,7 @@ HTML parsing, elements, attributes and native controls
 | Feature | Status | Evidence / scope | Fallback |
 | --- | --- | --- | --- |
 | `html.element.dialog`<br><dialog> element | fail |  | Positioned <div> overlay managed by your own script. |
+| `html.focus.tabToLinks`<br>Tab moves keyboard focus to links (<a href>, also with tabindex="0") | fail | Tab from the input before the links landed on probe-focus-keyboard > probe-click-button > probe-click-button: it skipped <a href> (no tabindex) and <a href tabindex="0"> | Put keyboard-reachable actions on <button data-action>: Tab reaches it, and its clicks raise ПриНажатии with Anchor undefined and Element the button (see bridge.onClick.buttonKeyboard for Enter/Space). A link focused fr… |
 | `html.input.date`<br>Native <input type="date"> | degraded | type=date reports .type === 'text' | <input type="text"> with an explicit format (e.g. DD.MM.YYYY), a placeholder and JS/host validation. |
 | `html.attr.maxlength`<br>maxlength attribute | pass |  |  |
 | `html.attr.placeholder`<br>placeholder attribute | pass |  |  |
@@ -157,7 +158,7 @@ Persistence and identity inside the document
 | `storage.cookies`<br>document.cookie | fail | document.cookie="" |  |
 | `storage.localStorage`<br>localStorage | fail | SecurityError: The operation is insecure. | Keep state in the form (host-owned) and pass it in the next render payload. |
 | `storage.sessionStorage`<br>sessionStorage | fail | SecurityError: The operation is insecure. | Keep state in the form (host-owned) and pass it in the next render payload. |
-| `storage.windowName`<br>Reading/writing window.name | pass | scope: read/write; lifetime across replacement is in meta.previousWindowName of the second report; previous document left window.name="" |  |
+| `storage.windowName`<br>Reading/writing window.name | pass | scope: read/write and lifetime across one replacement; read/write works; survives document replacement: false |  |
 
 ### resource
 
@@ -165,7 +166,7 @@ Images, SVG, fonts and other assets
 
 | Feature | Status | Evidence / scope | Fallback |
 | --- | --- | --- | --- |
-| `resource.externalUrl`<br>Loading http(s) resources from another host | not-tested |  | Inline the asset (data URI, inline <style>/<script>) or serve it from the infobase. |
+| `resource.externalUrl`<br>Loading http(s) resources from another host | pass | scope: <img> from another host over https; needs network access from the client machine; <img src> from https://github.com loaded, naturalWidth=32 |  |
 | `resource.iframe`<br><iframe> | pass | scope: about:blank iframe creation only |  |
 | `resource.img.dataUri`<br><img src="data:..."> | pass | naturalWidth=1 |  |
 | `resource.svg.cssDataUri`<br>SVG as CSS data: URI | pass | naturalWidth=4 |  |
@@ -179,8 +180,8 @@ BSL (1C client code) accessing the page DOM
 | --- | --- | --- | --- |
 | `host.callPageFunction`<br>BSL: call a function exposed on document.defaultView | pass | BSL→JS: 0→number:0, Дата→undefined:undefined, 9007199254740993→number:9007199254740992, 1.5→number:1.5, Ложь→boolean:false, ПустаяСтрока→string:, Null→null:null, Юникод→string:Юникод ✓ "q", Истина→boolean:true, Неопреде… |  |
 | `host.dom.className`<br>BSL: write className | pass | read back probe-host-class |  |
-| `host.dom.collectionIndexing`<br>BSL: index DOM collections (children, querySelectorAll results) | pass | collection ТипЗнч=Внешний объект; length=8; item(0).innerHTML=Click this link with the mouse: <a href="#probe-nav-plain" id="probe-click-plain" class="probe-link" data-action="probe-plain">plain link</a>; [1].innerHTML=… |  |
-| `host.dom.geometryRead`<br>BSL: read geometry (offsetWidth etc.) | pass | offsetWidth=2 013 ТипЗнч=Число |  |
+| `host.dom.collectionIndexing`<br>BSL: index DOM collections (children, querySelectorAll results) | pass | collection ТипЗнч=Внешний объект; length=9; item(0).innerHTML=Click this link with the mouse: <a href="#probe-nav-plain" id="probe-click-plain" class="probe-link" data-action="probe-plain">plain link</a>; [1].innerHTML=… |  |
+| `host.dom.geometryRead`<br>BSL: read geometry (offsetWidth etc.) | pass | offsetWidth=1 996 ТипЗнч=Число |  |
 | `host.dom.getElementById`<br>BSL: Документ.getElementById | pass | ТипЗнч=Внешний объект |  |
 | `host.dom.innerHTML`<br>BSL: write div/tbody innerHTML | pass | read back <b>host</b> |  |
 | `host.dom.inputValue`<br>BSL: read/write input .value | pass | read back из 1С ✓ |  |
@@ -193,13 +194,14 @@ Page-to-BSL events and BSL-to-page calls
 
 | Feature | Status | Evidence / scope | Fallback |
 | --- | --- | --- | --- |
-| `bridge.onClick.keyboard`<br>OnClick for keyboard activation (Enter on focused anchor) | not-tested |  |  |
-| `bridge.onClick.listenerOrder`<br>Page click listeners run before ПриНажатии reads the anchor (e.g. a handler that fills data-payload) | not-tested |  | Keep data-payload current before the click (update it on input/change), or let BSL read the inputs by id; don't fill the payload in a click handler. |
 | `bridge.documentComplete`<br>ДокументСформирован (DocumentComplete) fires and its order vs. inline scripts / DOMContentLoaded / load | pass | fired after DOMContentLoaded=true, after load=false; page timeline: inline-script-start > DOMContentLoaded > DocumentComplete > load |  |
 | `bridge.onClick.anchor`<br>ПриНажатии (OnClick) for a physical click on an <a> | pass | a mouse click on the anchor raised ПриНажатии; Anchor.id=probe-click-plain, Element=A#probe-click-plain, Event.isTrusted=Да, Event.detail=1 |  |
+| `bridge.onClick.buttonKeyboard`<br>OnClick for Enter and Space on a focused <button> | pass | Enter: ПриНажатии raised (Element=BUTTON#probe-click-button, Anchor undefined, Event.isTrusted=Да, Event.detail=0); Space: ПриНажатии raised (Element=BUTTON#probe-click-button, Anchor undefined, Event.isTrusted=Да, Even… |  |
 | `bridge.onClick.cancelNavigation`<br>СтандартнаяОбработка = Ложь cancels navigation for handled anchors | pass | СтандартнаяОбработка = Ложь kept location.hash unchanged for probe-click-script, probe-click-dispatch, probe-click-plain, probe-click-nested, probe-click-keyboard, probe-click-script, probe-click-dispatch |  |
 | `bridge.onClick.dispatchEvent`<br>OnClick raised by synthetic dispatchEvent(new MouseEvent('click')) | pass | dispatchEvent(new MouseEvent('click')) raised ПриНажатии; Anchor.id=probe-click-dispatch, Element=A#probe-click-dispatch, Event.isTrusted=Нет, Event.detail=0 |  |
 | `bridge.onClick.elementClick`<br>OnClick raised by scripted element.click() | pass | element.click() raised ПриНажатии; Anchor.id=probe-click-script, Element=A#probe-click-script, Event.isTrusted=Нет, Event.detail=0 |  |
+| `bridge.onClick.keyboard`<br>OnClick for keyboard activation (Enter on focused anchor) | pass | Enter on the focused anchor raised ПриНажатии; Anchor.id=probe-click-keyboard, Element=A#probe-click-keyboard, Event.isTrusted=Да, Event.detail=0 (the link was focused with element.focus(); Enter then activated it) |  |
+| `bridge.onClick.listenerOrder`<br>Page click listeners run before ПриНажатии reads the anchor (e.g. a handler that fills data-payload) | pass | page click listeners ran before ПриНажатии; 1 click(s): ПриНажатии read data-probe-listener=3; page click seq=3 |  |
 | `bridge.onClick.nested`<br>OnClick for a click on an element nested inside the <a> | pass | a mouse click on a <span> inside the anchor raised ПриНажатии; Anchor.id=probe-click-nested, Element=SPAN#probe-click-nested-icon, Event.isTrusted=Да, Event.detail=1 |  |
 
 ### legacy

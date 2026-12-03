@@ -32,10 +32,11 @@ Use whichever is available, in this order:
 ## Status list (default profile)
 
 <!-- BEGIN status:win-x86-8.3.27.1508-thin -->
-_Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27.1508-thin.json) by `onec-html docs build`; do not edit by hand. 18 fail, 1 degraded, 3 not-tested, 77 pass. Full table: [docs/profiles/win-x86-8.3.27.1508-thin.md](../../docs/profiles/win-x86-8.3.27.1508-thin.md)._
+_Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27.1508-thin.json) by `onec-html docs build`; do not edit by hand. 19 fail, 1 degraded, 81 pass. Full table: [docs/profiles/win-x86-8.3.27.1508-thin.md](../../docs/profiles/win-x86-8.3.27.1508-thin.md)._
 
 **Does not work:**
 - `html.element.dialog` — <dialog> element. Instead: Positioned <div> overlay managed by your own script.
+- `html.focus.tabToLinks` — Tab moves keyboard focus to links (<a href>, also with tabindex="0"). Instead: Put keyboard-reachable actions on <button data-action>: Tab reaches it, and its clicks raise ПриНажатии with Anchor undefined and Element the button (see bridge.onClick.buttonKeyboard for Enter/Space…
 - `css.layout.flexGap` — gap on flex containers. Instead: Margins on children (e.g. .row > * + * { margin-left: 8px }).
 - `css.table.cellDisplayBlock` — Stacking table cells by setting only td/th display:block. Instead: Also set table, tbody and tr to display:block (css.table.fullBlockReflow), or render a separate narrow layout (div list) and show one view at a time.
 - `css.table.fullBlockReflow` — Stacking a table by setting table, tbody, tr and td all to display:block. Instead: Render a separate non-table narrow layout (div list) and show one view at a time.
@@ -56,6 +57,4 @@ _Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x8
 
 **Degraded (use the fallback):**
 - `html.input.date` — Native <input type="date">. Instead: <input type="text"> with an explicit format (e.g. DD.MM.YYYY), a placeholder and JS/host validation.
-
-**Not tested:** `resource.externalUrl`, `bridge.onClick.keyboard`, `bridge.onClick.listenerOrder`
 <!-- END status:win-x86-8.3.27.1508-thin -->

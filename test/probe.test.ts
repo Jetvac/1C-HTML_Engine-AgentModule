@@ -5,9 +5,12 @@ import { before, describe, it } from "node:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { packageRoot } from "../src/data.js";
 import { bslStringLiteral, buildModule } from "../src/probe/build.js";
-import { importProbeReport, scrubHref, type ProbeReport } from "../src/probe/import.js";
+import { carryOver, importProbeReport, importProbeReports, scrubHref, type ProbeReport } from "../src/probe/import.js";
+import type { Profile } from "../src/data.js";
 
 const fixture = JSON.parse(readFileSync(join(packageRoot, "fixtures", "probe", "report-8.3.27-thin-auto.json"), "utf8")) as ProbeReport;
+const readFixture = (name: string) => JSON.parse(readFileSync(join(packageRoot, "fixtures", "probe", name), "utf8")) as ProbeReport;
+const keyboardRun = readFixture("report-8.3.27-thin-manual-keyboard.json");
 const schema = JSON.parse(readFileSync(join(packageRoot, "profiles", "schema.json"), "utf8"));
 
 describe("probe import (8.3.27 thin client, automatic run)", () => {
@@ -65,6 +68,56 @@ describe("probe import (8.3.27 thin client, automatic run)", () => {
   });
 });
 
+describe("probe import (manual run with keyboard steps)", () => {
+  const [quirks] = importProbeReport(keyboardRun, { date: "2026-12-03" }).profiles;
+  const f = quirks!.features;
+
+  it("measures Enter on a script-focused link and the click listener order", () => {
+    assert.equal(f["bridge.onClick.keyboard"]!.status, "pass");
+    assert.match(f["bridge.onClick.keyboard"]!.evidence!, /Event.detail=0 .*element.focus\(\)/);
+    assert.equal(f["bridge.onClick.listenerOrder"]!.status, "pass");
+  });
+
+  it("measures Enter and Space on a focused <button>", () => {
+    assert.equal(f["bridge.onClick.buttonKeyboard"]!.status, "pass");
+    assert.match(f["bridge.onClick.buttonKeyboard"]!.evidence!, /^Enter: ПриНажатии raised .*; Space: ПриНажатии raised .*BUTTON/);
+  });
+
+  it("records that Tab skips links, even with tabindex=0", () => {
+    assert.equal(f["html.focus.tabToLinks"]!.status, "fail");
+    assert.match(f["html.focus.tabToLinks"]!.evidence!, /landed on probe-focus-keyboard/);
+  });
+
+  it("measures an external https image", () => {
+    assert.equal(f["resource.externalUrl"]!.status, "pass");
+  });
+
+  it("keeps keyboard marks out of the lifecycle timeline", () => {
+    assert.equal(quirks!.host!.documentCompleteTimeline, "inline-script-start > DOMContentLoaded > DocumentComplete > load");
+  });
+
+  it("merges with the older manual run without losing measured clicks", () => {
+    const [merged] = importProbeReports([fixture, readFixture("report-8.3.27-thin-manual.json"), keyboardRun], { date: "2026-12-03" }).profiles;
+    for (const id of ["bridge.onClick.anchor", "bridge.onClick.nested", "bridge.onClick.keyboard", "bridge.onClick.listenerOrder", "bridge.onClick.cancelNavigation"])
+      assert.equal(merged!.features[id]!.status, "pass", id);
+  });
+});
+
+describe("carryOver", () => {
+  const base = (host: Record<string, unknown>, notes: string, features: Profile["features"] = {}) =>
+    ({ id: "p", features, host, provenance: { kind: "probe-run", date: "2026-12-03", notes } }) as unknown as Profile;
+
+  it("keeps host fields and features measured outside the probe, with their note", () => {
+    const old = base({ sameHtml: "no-reload", replace: "navigate" }, "Imported. host.sameHtml was measured with verify.", { "x.verified": { status: "pass" }, "x.gone": { status: "not-tested" } });
+    const next = base({ replace: "document-write" }, "Imported.", { "a.b": { status: "fail" } });
+    const { profile, kept } = carryOver(old, next);
+    assert.deepEqual(kept, ["host.sameHtml", "x.verified"]);
+    assert.deepEqual(profile.host, { replace: "document-write", sameHtml: "no-reload" });
+    assert.deepEqual(Object.keys(profile.features), ["a.b", "x.verified"]);
+    assert.equal(profile.provenance.notes, "Imported. host.sameHtml was measured with verify.");
+  });
+});
+
 describe("probe build", () => {
   it("escapes a page into a BSL string literal", () => {
     assert.equal(bslStringLiteral('a "b"\nc'), '"a ""b""\n\t|c"');
@@ -102,8 +155,8 @@ describe("probe page in WebKit", { timeout: 60_000 }, () => {
       await page.waitForFunction(() => (window as any).onecProbe?.isComplete(), null, { timeout: 10_000 });
       const report = JSON.parse(await page.evaluate(() => (window as any).onecProbe.getReport()));
       assert.deepEqual(errors, []);
-      // The 1C fixture was produced by the same page: the WebKit run must cover the same features.
-      assert.deepEqual(Object.keys(report.results).sort(), Object.keys(fixture.pageQuirks!.results).sort());
+      // The newest 1C fixture was produced by the same page: the WebKit run must cover the same features.
+      assert.deepEqual(Object.keys(report.results).sort(), Object.keys(keyboardRun.pageQuirks!.results).sort());
     } finally {
       await browser.close();
     }

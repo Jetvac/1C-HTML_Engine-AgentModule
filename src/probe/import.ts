@@ -15,7 +15,8 @@ interface PageReport {
     language: string;
   };
   results: Record<string, FeatureResult>;
-  timeline: { t: number; name: string; afterDOMContentLoaded?: boolean; afterLoad?: boolean }[];
+  timeline: { t: number; name: string; afterDOMContentLoaded?: boolean; afterLoad?: boolean; active?: string | null; anchorId?: string }[];
+  buttonClicks?: { t: number; isTrusted: boolean; detail: number; viaKey: "Enter" | "Space" | null }[];
   clicks: { anchorId: string; targetId: string | null; isTrusted: boolean; detail: number; viaEnter?: boolean; hashAfter?: string; listenerSeq?: number }[];
   hostMarks: { anchorId: string; elementId: string | null }[];
   errors: { message: string }[];
@@ -119,6 +120,8 @@ export function importProbeReport(report: ProbeReport, options: { id?: string; d
   const hostEvents = host.events ?? [];
   const onClicks = hostEvents.filter((e) => e.type === "OnClick");
   const dc = report.pageQuirks.timeline.find((t) => t.name === "DocumentComplete");
+  // Lifecycle marks only: the timeline also records manual keyboard steps (keydown-enter, focus-*).
+  const lifecycle = report.pageQuirks.timeline.filter((t) => !/^(keydown-|focus-)/.test(t.name)).map((t) => t.name).join(" > ");
 
   // ---- features from the 1C side ------------------------------------------------------------
   const hostFeatures: Record<string, FeatureResult> = {};
@@ -143,7 +146,7 @@ export function importProbeReport(report: ProbeReport, options: { id?: string; d
   hostFeatures["bridge.documentComplete"] = dc
     ? {
         status: "pass",
-        evidence: `fired after DOMContentLoaded=${dc.afterDOMContentLoaded}, after load=${dc.afterLoad}; page timeline: ${report.pageQuirks.timeline.map((t) => t.name).join(" > ")}`,
+        evidence: `fired after DOMContentLoaded=${dc.afterDOMContentLoaded}, after load=${dc.afterLoad}; page timeline: ${lifecycle}`,
       }
     : { status: hostEvents.some((e) => e.type === "DocumentComplete") ? "pass" : "not-tested", evidence: "fired; page timeline mark missing" };
 
@@ -162,6 +165,45 @@ export function importProbeReport(report: ProbeReport, options: { id?: string; d
       hostFeatures[test.featureId] = { status: "fail", evidence: `the page saw ${test.how} (${pageClicks.length}x) but ПриНажатии was not raised` };
     } else if (otherHostHits.length || report.pageQuirks.clicks.some((c) => c.anchorId === test.anchorId)) {
       warnings.push(`${test.featureId}: the click on #${test.anchorId} wasn't made as "${test.how}"; left not-tested.`);
+    }
+  }
+  // Tab focus path (probe page v1 with focus-after-tab marks): does Tab ever land on a link?
+  {
+    const tabs = report.pageQuirks.timeline.filter((t) => t.name === "focus-after-tab");
+    if (tabs.length) {
+      const path = tabs.map((t) => t.active ?? "null").join(" > ");
+      const links = ["probe-tab-plain", "probe-click-keyboard"];
+      const reached = tabs.filter((t) => links.includes(t.active ?? ""));
+      // Tab passed the links (landed on a control after them) without stopping on either.
+      const passed = tabs.some((t) => t.active === "probe-focus-keyboard" || t.active === "probe-run-scripted" || t.active === "probe-host-input");
+      if (reached.length)
+        hostFeatures["html.focus.tabToLinks"] = { status: "pass", evidence: `Tab from the step-3 box: ${path}` };
+      else if (passed)
+        hostFeatures["html.focus.tabToLinks"] = {
+          status: "fail",
+          evidence: `Tab from the input before the links landed on ${path}: it skipped <a href> (no tabindex) and <a href tabindex="0">`,
+        };
+    }
+    const k = hostFeatures["bridge.onClick.keyboard"];
+    if (k?.status === "pass" && report.pageQuirks.timeline.some((t) => t.name === "focus-by-script" && t.active === "probe-click-keyboard"))
+      k.evidence = `${k.evidence} (the link was focused with element.focus(); Enter then activated it)`;
+  }
+  // Enter/Space on a focused <button>: pair the k-th page click on the button with the k-th OnClick on it.
+  {
+    const keys = [...new Set(report.pageQuirks.timeline.filter((t) => t.name === "keydown-button").map((t) => (t as { key?: string }).key ?? "?"))];
+    if (keys.length) {
+      const pageClicks = report.pageQuirks.buttonClicks ?? [];
+      const hostClicks = onClicks.filter((e) => e.elementId === "probe-click-button");
+      const parts = keys.map((key) => {
+        const idx = pageClicks.map((c, i) => (c.viaKey === key ? i : -1)).filter((i) => i >= 0);
+        if (!idx.length) return { key, ok: false, text: `${key}: the page saw keydown but no click (the browser didn't activate the button)` };
+        const reached = idx.filter((i) => i < hostClicks.length);
+        const e = hostClicks[idx[0]!];
+        return reached.length === idx.length
+          ? { key, ok: true, text: `${key}: ПриНажатии raised (Element=${e?.elementTag ?? "?"}#${e?.elementId ?? ""}, Anchor undefined, Event.isTrusted=${e?.eventIsTrusted}, Event.detail=${e?.eventDetail})` }
+          : { key, ok: false, text: `${key}: the page saw the click but ПриНажатии was not raised` };
+      });
+      hostFeatures["bridge.onClick.buttonKeyboard"] = { status: parts.every((p) => p.ok) ? "pass" : "fail", evidence: parts.map((p) => p.text).join("; ") };
     }
   }
   // Page listener order: pair the k-th OnClick on the plain anchor with the k-th page click on it.
@@ -201,7 +243,7 @@ export function importProbeReport(report: ProbeReport, options: { id?: string; d
   }
   const hostBehaviour: HostBehaviour = {
     ...(dc ? { documentComplete: dc.afterLoad ? "load" : "domcontentloaded" } : {}),
-    ...(dc ? { documentCompleteTimeline: report.pageQuirks.timeline.map((t) => t.name).join(" > ") } : {}),
+    ...(dc ? { documentCompleteTimeline: lifecycle } : {}),
     ...(second && markerSet ? { replace: second.meta.globalMarkerFromPreviousDocument ? "document-write" : "navigate" } : {}),
     ...(second && markerSet ? { windowNamePersists: second.meta.previousWindowName.startsWith("onecprobe:") } : {}),
     ...(unhandledLinkNavigation ? { unhandledLinkNavigation } : {}),
@@ -281,6 +323,37 @@ export function importProbeReport(report: ProbeReport, options: { id?: string; d
   if (second) profiles.push(make(second, "standards"));
   else warnings.push("No standards-variant report; only the quirks profile was produced.");
   return { profiles, warnings };
+}
+
+/**
+ * Keep what the existing profile measured outside the probe (e.g. host fields from onec-html verify):
+ * host fields and features the new import doesn't produce, and the provenance-note sentences that
+ * name a kept host field. Returns the merged profile and the names of what was kept.
+ */
+export function carryOver(previous: Profile, next: Profile): { profile: Profile; kept: string[] } {
+  const kept: string[] = [];
+  const host = { ...(next.host ?? {}) } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(previous.host ?? {}))
+    if (host[k] === undefined && v !== undefined) {
+      host[k] = v;
+      kept.push(`host.${k}`);
+    }
+  const features = { ...next.features };
+  for (const [id, f] of Object.entries(previous.features))
+    if (!features[id] && f.status !== "not-tested") {
+      features[id] = f;
+      kept.push(id);
+    }
+  const sentences = (previous.provenance.notes ?? "").split(/(?<=\.)\s+/).filter((s) => kept.some((k) => s.includes(k)) && !(next.provenance.notes ?? "").includes(s));
+  return {
+    profile: {
+      ...next,
+      features: Object.fromEntries(Object.entries(features).sort(([a], [b]) => a.localeCompare(b))),
+      host: host as Profile["host"],
+      provenance: { ...next.provenance, notes: [next.provenance.notes, ...sentences].filter(Boolean).join(" ") },
+    },
+    kept,
+  };
 }
 
 /**

@@ -62,7 +62,7 @@ Each step is an object with exactly one action key.
 | Step | Who | What it does |
 | --- | --- | --- |
 | `{"click": "#sel"}` | user | Real mouse click (trusted event). |
-| `{"press": "Enter", "on": "#sel"}` | user | Focuses `#sel` (if given), then presses the key. If `#sel` can't take focus (e.g. an `<a>` without `href`), the key goes to the document and the run warns `run.focusNotApplied`. |
+| `{"press": "Enter", "on": "#sel"}` | user | Focuses `#sel` (if given), then presses the key. If `#sel` can't take focus (e.g. an `<a>` without `href`), the key goes to the document and the run warns `run.focusNotApplied`. `Tab` follows the profile: where it measured `html.focus.tabToLinks` as fail (8.3.27), Tab skips `<a href>` even with `tabindex="0"`. |
 | `{"keyDown": "Enter", "on": "#sel"}`, `{"keyUp": "Enter"}` | user | Press and release separately, e.g. to hold Enter across a document replacement. A second `keyDown` of a key that is still down sends an auto-repeat `keydown` (`event.repeat` true), which is how a held key reaches the new document. |
 | `{"type": "text", "into": "#sel"}` | user | Focuses the field and types character by character **at the caret**, without clearing it. WebKit puts the caret at the start of a field focused this way. With `"into": ""` (or no `into`) it types into the element that has focus and keeps its caret, e.g. after a `call` that set the selection. Use `fill` to replace the value. |
 | `{"fill": "text", "into": "#sel"}` | user | Replaces the field's value and fires `input`, like a user selecting all and typing. |

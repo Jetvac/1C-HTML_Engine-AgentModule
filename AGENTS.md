@@ -69,10 +69,11 @@ Other builds and clients (web client, thick client, Linux/macOS, mobile, 8.5 wit
 ### Status list (default profile)
 
 <!-- BEGIN status:win-x86-8.3.27.1508-thin -->
-_Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](profiles/win-x86-8.3.27.1508-thin.json) by `onec-html docs build`; do not edit by hand. 18 fail, 1 degraded, 3 not-tested, 77 pass. Full table: [docs/profiles/win-x86-8.3.27.1508-thin.md](docs/profiles/win-x86-8.3.27.1508-thin.md)._
+_Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](profiles/win-x86-8.3.27.1508-thin.json) by `onec-html docs build`; do not edit by hand. 19 fail, 1 degraded, 81 pass. Full table: [docs/profiles/win-x86-8.3.27.1508-thin.md](docs/profiles/win-x86-8.3.27.1508-thin.md)._
 
 **Does not work:**
 - `html.element.dialog` — <dialog> element. Instead: Positioned <div> overlay managed by your own script.
+- `html.focus.tabToLinks` — Tab moves keyboard focus to links (<a href>, also with tabindex="0"). Instead: Put keyboard-reachable actions on <button data-action>: Tab reaches it, and its clicks raise ПриНажатии with Anchor undefined and Element the button (see bridge.onClick.buttonKeyboard for Enter/Space…
 - `css.layout.flexGap` — gap on flex containers. Instead: Margins on children (e.g. .row > * + * { margin-left: 8px }).
 - `css.table.cellDisplayBlock` — Stacking table cells by setting only td/th display:block. Instead: Also set table, tbody and tr to display:block (css.table.fullBlockReflow), or render a separate narrow layout (div list) and show one view at a time.
 - `css.table.fullBlockReflow` — Stacking a table by setting table, tbody, tr and td all to display:block. Instead: Render a separate non-table narrow layout (div list) and show one view at a time.
@@ -93,8 +94,6 @@ _Generated from [`profiles/win-x86-8.3.27.1508-thin.json`](profiles/win-x86-8.3.
 
 **Degraded (use the fallback):**
 - `html.input.date` — Native <input type="date">. Instead: <input type="text"> with an explicit format (e.g. DD.MM.YYYY), a placeholder and JS/host validation.
-
-**Not tested:** `resource.externalUrl`, `bridge.onClick.keyboard`, `bridge.onClick.listenerOrder`
 <!-- END status:win-x86-8.3.27.1508-thin -->
 
 Other profiles: [docs/profiles/](docs/profiles/README.md).
@@ -110,8 +109,9 @@ Other profiles: [docs/profiles/](docs/profiles/README.md).
 The BSL handler reads `ДанныеСобытия.Anchor` (keys measured in 8.3.27: `Anchor, Button, Element, Event, Document, Href`). It validates `data-action` and `data-payload` and **sets `СтандартнаяОбработка = Ложь` for every link the page uses.** Measured facts (8.3.27 thin client):
 - **An `<a href>` click that the handler does not cancel navigates the field away, even `href="#x"`. The whole document and its state are lost.** Either cancel standard processing in `ПриНажатии`, or don't use `<a href>` for in-page actions (use a `<span>` or `<button>` with `data-action`; clicks outside links also raise `ПриНажатии`, with `Anchor` undefined and `Element` set).
 - Mouse clicks on the anchor, and on elements nested inside it, reach `ПриНажатии`. In that case `Element` is the inner node and `Anchor` is the link.
-- `element.click()` and `dispatchEvent(new MouseEvent("click"))` also reach `ПриНажатии` (with `Event.isTrusted` false). Keyboard activation (Enter) is not measured yet. An `<a>` without `href` (or `tabindex`) can't take focus at all, so give command links `href="#"`.
-- Whether the page's own click listeners run **before** `ПриНажатии` reads the anchor is not measured yet (`bridge.onClick.listenerOrder`). Don't fill `data-payload` in a click handler. Keep it current as the user types (on `input`/`change`), or have BSL read the inputs by id.
+- `element.click()` and `dispatchEvent(new MouseEvent("click"))` also reach `ПриНажатии` (with `Event.isTrusted` false). An `<a>` without `href` (or `tabindex`) can't take focus at all, so give command links `href="#"`.
+- **Tab never stops on links in the field**, not even on `<a href tabindex="0">`. It moves between buttons and form controls only. Enter on a link focused from script (`link.focus()`) does raise `ПриНажатии` (`Event.detail` 0). For actions a keyboard user must reach, use `<button type="button" data-action>`: Tab reaches it, and a mouse click, Enter or Space on it raises `ПриНажатии` with `Anchor` undefined and `Element` the button, so BSL must read `data-action` from `Element` when `Anchor` is undefined. Or move focus to the link from script.
+- The page's own click listeners run **before** `ПриНажатии` reads the anchor (measured for mouse, script and Enter clicks), so a listener that updates `data-payload` at click time is seen by BSL. Keeping it current on `input`/`change` still works too.
 - `ДанныеСобытия.Href` is absolute (`e1c://…#x`). Read the action from `Anchor.getAttribute("data-action")`, not from `Href`.
 - Escape payloads: HTML-attribute-escape the JSON. Never put untrusted strings into `innerHTML`; use `textContent`.
 
@@ -163,7 +163,7 @@ Value conversion (measured):
    onec-html run path/to/page.html --profile <id> --format json --screenshot page.png
    onec-html run path/to/page.html --viewport 480x700 --screenshot narrow.png
    ```
-   - **What a run does:** it loads the page in Playwright WebKit with the profile's simulations. Storage access throws, date inputs become text, and APIs the profile measured as missing (`fetch`, `ResizeObserver`, …) are removed, so feature checks take your fallback path. The doctype is kept as written. Requests to other hosts are blocked and logged.
+   - **What a run does:** it loads the page in Playwright WebKit with the profile's simulations. Storage access throws, date inputs become text, and APIs the profile measured as missing (`fetch`, `ResizeObserver`, …) are removed, so feature checks take your fallback path. Where the profile measured that Tab skips links, `press Tab` skips them too. The doctype is kept as written. Requests to other hosts are blocked and logged.
    - **Field size:** the default is **641×759**. The field's real size depends on your form, so run every width the form can have, at least the narrowest. `--viewport` sets the size; a scenario step `{"resize": "480x700"}` changes it mid-run.
    - **The report:** JSON with the document mode, uncaught errors, console output, blocked requests, horizontal overflow, simulation events and the lint summary. Look at the screenshot.
    - **Modes:**

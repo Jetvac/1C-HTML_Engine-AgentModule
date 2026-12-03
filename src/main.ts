@@ -2,7 +2,7 @@
 // portable launcher can load it with require().
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { DEFAULT_PROFILE, listProfiles, loadCatalog, loadProfile, statusOf } from "./data.js";
+import { DEFAULT_PROFILE, listProfiles, loadCatalog, loadProfile, statusOf, type Profile } from "./data.js";
 import { formatRunText } from "./emulator/format.js";
 import { formatText } from "./lint/format.js";
 import { Linter, type LintInput } from "./lint/index.js";
@@ -239,22 +239,26 @@ async function main(argv: string[]): Promise<number> {
     if (sub === "import") {
       const files = rest.slice(1);
       if (!files.length) throw new UsageError("probe import needs at least one report file");
-      const { importProbeReports } = await import("./probe/import.js");
+      const { importProbeReports, carryOver } = await import("./probe/import.js");
       const { existsSync, writeFileSync } = await import("node:fs");
       const reports = files.map((f) => JSON.parse(readFileSync(f, "utf8").replace(/^\ufeff/, "")));
       const result = importProbeReports(reports, { id: values.id });
       for (const w of result.warnings) console.error(`warning: ${w}`);
-      for (const profile of result.profiles) {
-        const path = join(packageRoot, "profiles", `${profile.id}.json`);
-        const counts: Record<string, number> = {};
-        for (const f of Object.values(profile.features)) counts[f.status] = (counts[f.status] ?? 0) + 1;
-        const summary = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ");
+      for (const imported of result.profiles) {
+        const path = join(packageRoot, "profiles", `${imported.id}.json`);
+        let profile = imported;
         let change = "";
         if (existsSync(path)) {
-          const old = JSON.parse(readFileSync(path, "utf8")) as { features: Record<string, { status: string }> };
+          const old = JSON.parse(readFileSync(path, "utf8")) as Profile;
+          const merged = carryOver(old, imported);
+          profile = merged.profile;
+          if (merged.kept.length) console.error(`note: kept from the existing ${imported.id}.json (not measured by these reports): ${merged.kept.join(", ")}`);
           const changed = Object.entries(profile.features).filter(([id, f]) => old.features[id]?.status !== f.status).map(([id, f]) => `${id}: ${old.features[id]?.status ?? "(none)"} -> ${f.status}`);
           change = changed.length ? `\n  changes:\n    ${changed.join("\n    ")}` : "\n  no status changes";
         }
+        const counts: Record<string, number> = {};
+        for (const f of Object.values(profile.features)) counts[f.status] = (counts[f.status] ?? 0) + 1;
+        const summary = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ");
         if (!values["dry-run"]) writeFileSync(path, JSON.stringify(profile, null, 2) + "\n");
         console.log(`${values["dry-run"] ? "Would write" : "Wrote"} ${path}: ${summary}${change}`);
       }

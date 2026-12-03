@@ -22,9 +22,9 @@
   },
   "provenance": {
     "kind": "probe-run",
-    "date": "2026-12-02",
+    "date": "2026-12-03",
     "probeVersion": "1",
-    "notes": "Produced by onec-html probe import. Viewport is the HTML field size in the probe form, not a fixed property of the client. Merged from 2 probe reports. host.stringWithoutHtmlTag, host.sameHtml and host.replaceTiming were measured with onec-html verify on 2026-12-03."
+    "notes": "Produced by onec-html probe import. Viewport is the HTML field size in the probe form, not a fixed property of the client. Merged from 3 probe reports. host.stringWithoutHtmlTag, host.sameHtml and host.replaceTiming were measured with onec-html verify on 2026-12-03."
   },
   "features": {
     "bridge.documentComplete": {
@@ -34,6 +34,10 @@
     "bridge.onClick.anchor": {
       "status": "pass",
       "evidence": "a mouse click on the anchor raised ПриНажатии; Anchor.id=probe-click-plain, Element=A#probe-click-plain, Event.isTrusted=Да, Event.detail=1"
+    },
+    "bridge.onClick.buttonKeyboard": {
+      "status": "pass",
+      "evidence": "Enter: ПриНажатии raised (Element=BUTTON#probe-click-button, Anchor undefined, Event.isTrusted=Да, Event.detail=0); Space: ПриНажатии raised (Element=BUTTON#probe-click-button, Anchor undefined, Event.isTrusted=Да, Event.detail=0)"
     },
     "bridge.onClick.cancelNavigation": {
       "status": "pass",
@@ -46,6 +50,14 @@
     "bridge.onClick.elementClick": {
       "status": "pass",
       "evidence": "element.click() raised ПриНажатии; Anchor.id=probe-click-script, Element=A#probe-click-script, Event.isTrusted=Нет, Event.detail=0"
+    },
+    "bridge.onClick.keyboard": {
+      "status": "pass",
+      "evidence": "Enter on the focused anchor raised ПриНажатии; Anchor.id=probe-click-keyboard, Element=A#probe-click-keyboard, Event.isTrusted=Да, Event.detail=0 (the link was focused with element.focus(); Enter then activated it)"
+    },
+    "bridge.onClick.listenerOrder": {
+      "status": "pass",
+      "evidence": "page click listeners ran before ПриНажатии; 1 click(s): ПриНажатии read data-probe-listener=3; page click seq=3"
     },
     "bridge.onClick.nested": {
       "status": "pass",
@@ -159,11 +171,11 @@
     },
     "host.dom.collectionIndexing": {
       "status": "pass",
-      "evidence": "collection ТипЗнч=Внешний объект; length=8; item(0).innerHTML=Click this link with the mouse: <a href=\"#probe-nav-plain\" id=\"probe-click-plain\" class=\"probe-link\" data-action=\"probe-plain\">plain link</a>; [1].innerHTML=Click the [icon] part of this link: <a href=\"#probe-nav-nested\" id=\"probe-click-n"
+      "evidence": "collection ТипЗнч=Внешний объект; length=9; item(0).innerHTML=Click this link with the mouse: <a href=\"#probe-nav-plain\" id=\"probe-click-plain\" class=\"probe-link\" data-action=\"probe-plain\">plain link</a>; [1].innerHTML=Click the [icon] part of this link: <a href=\"#probe-nav-nested\" id=\"probe-click-n"
     },
     "host.dom.geometryRead": {
       "status": "pass",
-      "evidence": "offsetWidth=2 013 ТипЗнч=Число"
+      "evidence": "offsetWidth=1 996 ТипЗнч=Число"
     },
     "host.dom.getElementById": {
       "status": "pass",
@@ -206,6 +218,10 @@
     },
     "html.element.template": {
       "status": "pass"
+    },
+    "html.focus.tabToLinks": {
+      "status": "fail",
+      "evidence": "Tab from the input before the links landed on probe-focus-keyboard > probe-click-button > probe-click-button: it skipped <a href> (no tabindex) and <a href tabindex=\"0\">"
     },
     "html.input.date": {
       "status": "degraded",
@@ -385,6 +401,11 @@
       "status": "fail",
       "evidence": "page-side document.parentWindow=undefined; host-side Документ.parentWindow -> Не определено"
     },
+    "resource.externalUrl": {
+      "status": "pass",
+      "evidence": "<img src> from https://github.com loaded, naturalWidth=32",
+      "scope": "<img> from another host over https; needs network access from the client machine"
+    },
     "resource.iframe": {
       "status": "pass",
       "scope": "about:blank iframe creation only"
@@ -422,8 +443,8 @@
     },
     "storage.windowName": {
       "status": "pass",
-      "evidence": "previous document left window.name=\"\"",
-      "scope": "read/write; lifetime across replacement is in meta.previousWindowName of the second report"
+      "evidence": "read/write works; survives document replacement: false",
+      "scope": "read/write and lifetime across one replacement"
     }
   },
   "host": {

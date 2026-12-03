@@ -4,6 +4,6 @@
 
 | Profile | Title | Provenance | fail | degraded | not-tested | pass |
 | --- | --- | --- | --- | --- | --- | --- |
-| [win-x64-8.3.25.1286-baseline](win-x64-8.3.25.1286-baseline.md) | Windows x64, platform 8.3.25.1286, V8WebKit (client kind not recorded) | transcribed | 5 | 1 | 53 | 40 |
-| [win-x86-8.3.27.1508-thin-standards](win-x86-8.3.27.1508-thin-standards.md) | Windows x86, platform 8.3.27.1508, thin client, generated HTML with <!doctype html> | probe-run | 16 | 1 | 3 | 79 |
-| [win-x86-8.3.27.1508-thin](win-x86-8.3.27.1508-thin.md) (default) | Windows x86, platform 8.3.27.1508, thin client, generated HTML without doctype (field adds HTML 4.0 Transitional → quir… | probe-run | 18 | 1 | 3 | 77 |
+| [win-x64-8.3.25.1286-baseline](win-x64-8.3.25.1286-baseline.md) | Windows x64, platform 8.3.25.1286, V8WebKit (client kind not recorded) | transcribed | 5 | 1 | 55 | 40 |
+| [win-x86-8.3.27.1508-thin-standards](win-x86-8.3.27.1508-thin-standards.md) | Windows x86, platform 8.3.27.1508, thin client, generated HTML with <!doctype html> | probe-run | 17 | 1 | 0 | 83 |
+| [win-x86-8.3.27.1508-thin](win-x86-8.3.27.1508-thin.md) (default) | Windows x86, platform 8.3.27.1508, thin client, generated HTML without doctype (field adds HTML 4.0 Transitional → quir… | probe-run | 19 | 1 | 0 | 81 |

@@ -20,7 +20,11 @@
 <ol class="steps">
   <li>Click this link with the mouse: <a href="#probe-nav-plain" id="probe-click-plain" class="probe-link" data-action="probe-plain">plain link</a></li>
   <li>Click the [icon] part of this link: <a href="#probe-nav-nested" id="probe-click-nested" class="probe-link" data-action="probe-nested"><span id="probe-click-nested-icon">[icon]</span> nested</a></li>
-  <li><b>Without the mouse:</b> press Tab until this link shows a focus outline, then press Enter: <a href="#probe-nav-keyboard" id="probe-click-keyboard" class="probe-link" data-action="probe-keyboard">keyboard link</a></li>
+  <li><b>Without the mouse:</b> click in this box <input type="text" id="probe-tab-start" size="4">, press Tab until the keyboard link shows a focus outline, then press Enter. On the way, focus passes the <a href="#probe-nav-tabskip" id="probe-tab-plain" class="probe-link">link without tabindex</a> only if Tab reaches plain links:
+    <a href="#probe-nav-keyboard" id="probe-click-keyboard" class="probe-link" data-action="probe-keyboard" tabindex="0">keyboard link</a>.
+    If Tab never reaches it, press <button type="button" id="probe-focus-keyboard">Focus the keyboard link</button> with the mouse, then press Enter.</li>
+  <li><b>Without the mouse:</b> click in this box <input type="text" id="probe-btn-start" size="4">, press Tab (focus moves to the button), press Enter. Click the box again, press Tab, press Space:
+    <button type="button" id="probe-click-button" data-action="probe-button">action button</button></li>
   <li>Press this button: <button type="button" id="probe-run-scripted">Run scripted clicks</button>
     <a href="#probe-nav-script" id="probe-click-script" data-action="probe-script" style="display:none">s</a>
     <a href="#probe-nav-dispatch" id="probe-click-dispatch" data-action="probe-dispatch" style="display:none">d</a></li>
@@ -49,6 +53,7 @@
     results: {},
     timeline: [],
     clicks: [],
+    buttonClicks: [],
     hostMarks: [],
     errors: [],
     complete: false
@@ -428,6 +433,14 @@
   }
   imageTest("resource.svg.cssDataUri", "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4'/%3E%3C/svg%3E");
   imageTest("resource.img.dataUri", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+  // A failure here can also mean the probe machine has no network access: the evidence says which host.
+  asyncTest("resource.externalUrl", function (done) {
+    var src = "https://github.com/favicon.ico?onecprobe=" + new Date().getTime();
+    var img = new Image();
+    img.onload = function () { done(img.naturalWidth > 0 ? "pass" : "fail", "<img src> from https://github.com loaded, naturalWidth=" + img.naturalWidth); };
+    img.onerror = function () { done("fail", "<img src> from https://github.com raised onerror (blocked by the host, or no network access on the probe machine)"); };
+    img.src = src;
+  }, 8000, "<img> from another host over https; needs network access from the client machine");
   test("resource.iframe", function () {
     var f = document.createElement("iframe");
     sandbox.appendChild(f);
@@ -450,6 +463,12 @@
   // ---- clicks seen by the page (the host log says which reached OnClick) --------------------
   var lastEnter = null;
   var listenerSeq = 0;
+  // Where Tab moves focus: tells whether Tab reaches plain links (WebKit can skip them).
+  document.addEventListener("keyup", function (e) {
+    if (e.key !== "Tab" && e.keyCode !== 9) return;
+    var el = document.activeElement;
+    report.timeline.push({ t: now(), name: "focus-after-tab", active: el ? (el.id ? el.id : el.tagName) : null, shift: e.shiftKey });
+  }, true);
   document.addEventListener("keydown", function (e) {
     var el = document.activeElement;
     if ((e.key === "Enter" || e.keyCode === 13) && el && el.tagName === "A" && el.id) {
@@ -482,6 +501,25 @@
     setTimeout(function () {
       document.getElementById("probe-click-dispatch").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     }, 400);
+  }, false);
+  // Keyboard activation of a focused <button>: which key (if any) produced each click.
+  var lastButtonKey = null;
+  var actionButton = document.getElementById("probe-click-button");
+  actionButton.addEventListener("keydown", function (e) {
+    var key = e.key === "Enter" || e.keyCode === 13 ? "Enter" : e.key === " " || e.key === "Spacebar" || e.keyCode === 32 ? "Space" : null;
+    if (!key) return;
+    lastButtonKey = { key: key, t: now() };
+    report.timeline.push({ t: now(), name: "keydown-button", key: key });
+  }, false);
+  actionButton.addEventListener("click", function (e) {
+    var viaKey = lastButtonKey !== null && now() - lastButtonKey.t < 1500 ? lastButtonKey.key : null;
+    lastButtonKey = null;
+    report.buttonClicks.push({ t: now(), isTrusted: e.isTrusted, detail: e.detail, viaKey: viaKey });
+  }, false);
+  document.getElementById("probe-focus-keyboard").addEventListener("click", function () {
+    var a = document.getElementById("probe-click-keyboard");
+    a.focus();
+    report.timeline.push({ t: now(), name: "focus-by-script", active: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : null });
   }, false);
 
   // ---- API for the 1C form ----------------------------------------------------------------

@@ -159,6 +159,14 @@ describe("detectors", () => {
     assert.equal(lintText("<p>x</p>").diagnostics.find((x) => x.id === "lint.noHtmlTag")?.severity, "warning");
   });
 
+  it("flags a link made tabbable with tabindex=0, an error where Tab was measured to skip links", () => {
+    const html = '<html><a href="#a" tabindex="0">a</a><a href="#b" tabindex="-1">b</a><button tabindex="0">c</button></html>';
+    const measured = finding(new Linter(loadProfile("win-x86-8.3.27.1508-thin")).lint([{ file: "t.html", text: html }]), "html.focus.tabToLinks");
+    assert.equal(measured?.severity, "error");
+    assert.equal(measured?.locations.length, 1);
+    assert.equal(finding(lintText(html), "html.focus.tabToLinks")?.severity, "warning");
+  });
+
   it("reports scripts that do not parse", () => {
     const r = lintText("<script>var = ;</script>");
     assert.equal(r.diagnostics[0]!.id, "lint.jsParseError");

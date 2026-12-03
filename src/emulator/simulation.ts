@@ -4,7 +4,7 @@ import { loadCatalog, type Profile } from "../data.js";
 
 export interface AppliedSimulation {
   featureId: string;
-  kind: "throw-on-access" | "downgrade-input-type" | "remove-global";
+  kind: "throw-on-access" | "downgrade-input-type" | "remove-global" | "skip-links-in-tab-order";
   detail: string;
 }
 
@@ -54,6 +54,7 @@ export function planSimulation(profile: Profile): SimulationPlan {
   const throws: ThrowConfig[] = [];
   const removes: { featureId: string; name: string }[] = [];
   const downgrades: { featureId: string; from: string[]; to: string }[] = [];
+  let tabSkipsLinks: string | null = null;
 
   const knownIds = new Set(loadCatalog().features.map((f) => f.id));
   for (const [featureId, result] of Object.entries(profile.features)) {
@@ -75,6 +76,9 @@ export function planSimulation(profile: Profile): SimulationPlan {
       const global = REMOVE_WHEN_FAIL[featureId]!;
       removes.push({ featureId, name: global });
       applied.push({ featureId, kind: "remove-global", detail: `window.${global} removed (missing on the target)` });
+    } else if (featureId === "html.focus.tabToLinks" && result.status === "fail") {
+      tabSkipsLinks = featureId;
+      applied.push({ featureId, kind: "skip-links-in-tab-order", detail: "Tab skips <a href>, also with tabindex=\"0\"; element.focus() on a link still works" });
     } else if (ABSENT_IN_EMULATOR.has(featureId)) {
       continue;
     } else if (result.status === "fail" || result.status === "degraded" || result.status === "blocked-by-host") {
@@ -83,7 +87,7 @@ export function planSimulation(profile: Profile): SimulationPlan {
   }
 
   if (!applied.length) return { script: "", applied, notSimulated };
-  const config = JSON.stringify({ events: EVENTS_GLOBAL, throws, removes, downgrades });
+  const config = JSON.stringify({ events: EVENTS_GLOBAL, throws, removes, downgrades, tabSkipsLinks });
   return { script: `(${INIT_SCRIPT})(${config});`, applied, notSimulated };
 }
 
@@ -123,6 +127,26 @@ const INIT_SCRIPT = String.raw`function (config) {
       events.push({ type: "simulation-failed", featureId: r.featureId, message: String(e) });
     }
   });
+
+  // Tab never lands on a link in the 1C field: take links out of the tab order while the key's
+  // default action runs, then put their tabindex back.
+  if (config.tabSkipsLinks) {
+    w.addEventListener("keydown", function (e) {
+      if (e.key !== "Tab") return;
+      var links = document.querySelectorAll("a[href]");
+      var saved = [];
+      for (var i = 0; i < links.length; i++) {
+        saved.push([links[i], links[i].getAttribute("tabindex")]);
+        links[i].setAttribute("tabindex", "-1");
+      }
+      setTimeout(function () {
+        saved.forEach(function (s) {
+          if (s[1] === null) s[0].removeAttribute("tabindex");
+          else s[0].setAttribute("tabindex", s[1]);
+        });
+      }, 0);
+    }, true);
+  }
 
   if (!config.downgrades.length) return;
   function fix(el) {

@@ -24,7 +24,7 @@ Source: [`profiles/win-x64-8.3.25.1286-baseline.json`](../../profiles/win-x64-8.
 
 ## Features
 
-5 fail, 1 degraded, 53 not-tested, 40 pass.
+5 fail, 1 degraded, 55 not-tested, 40 pass.
 
 ### html
 
@@ -37,6 +37,7 @@ HTML parsing, elements, attributes and native controls
 | `html.element.details`<br><details>/<summary> disclosure | not-tested |  | Toggle a class with a click handler. |
 | `html.element.dialog`<br><dialog> element | not-tested |  | Positioned <div> overlay managed by your own script. |
 | `html.element.template`<br><template> element | not-tested |  | Build markup with string concatenation and escaping, or hidden prototype nodes. |
+| `html.focus.tabToLinks`<br>Tab moves keyboard focus to links (<a href>, also with tabindex="0") | not-tested |  | Put keyboard-reachable actions on <button data-action>: Tab reaches it, and its clicks raise ПриНажатии with Anchor undefined and Element the button (see bridge.onClick.buttonKeyboard for Enter/Space). A link focused fr… |
 | `html.attr.maxlength`<br>maxlength attribute | pass |  |  |
 | `html.attr.placeholder`<br>placeholder attribute | pass |  |  |
 | `html.attr.readonly`<br>readonly attribute / readOnly property | pass |  |  |
@@ -177,6 +178,7 @@ Page-to-BSL events and BSL-to-page calls
 | --- | --- | --- | --- |
 | `bridge.documentComplete`<br>ДокументСформирован (DocumentComplete) fires and its order vs. inline scripts / DOMContentLoaded / load | not-tested (documented) |  | Page-ready handshake; make init idempotent and tag each document generation. |
 | `bridge.onClick.anchor`<br>ПриНажатии (OnClick) for a physical click on an <a> | not-tested (documented) |  |  |
+| `bridge.onClick.buttonKeyboard`<br>OnClick for Enter and Space on a focused <button> | not-tested |  |  |
 | `bridge.onClick.cancelNavigation`<br>СтандартнаяОбработка = Ложь cancels navigation for handled anchors | not-tested (documented) |  |  |
 | `bridge.onClick.dispatchEvent`<br>OnClick raised by synthetic dispatchEvent(new MouseEvent('click')) | not-tested |  |  |
 | `bridge.onClick.elementClick`<br>OnClick raised by scripted element.click() | not-tested |  | Do not rely on it; require a real user click on a bridge anchor. |

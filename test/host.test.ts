@@ -232,6 +232,21 @@ describe("feedback round 2: keys, attributes, performance, test data", { timeout
     assert.equal(trace(r, "call")[0]!.value, "Enter:repeat");
   });
 
+  browserIt("Tab skips links like the 8.3.27 field, script focus still works, and tabindex is restored", async () => {
+    const page = `<input id="i"><a href="#x" id="a1">a</a><a href="#y" id="a2" tabindex="0">b</a><button id="b">c</button><input id="j"><script>
+      window.app = { active: function () { return document.activeElement.id; },
+        attrs: function () { return [document.getElementById("a1").getAttribute("tabindex"), document.getElementById("a2").getAttribute("tabindex")].join(","); } };
+    </script>`;
+    const steps: Scenario["steps"] = [{ focus: "#i" }, { press: "Tab" }, { call: "app.active" }, { press: "Tab" }, { call: "app.active" }, { focus: "#a2" }, { call: "app.active" }, { call: "app.attrs" }];
+    const values = (r: RunReport) => trace(r, "call").map((c) => c.value);
+    const measuredRun = await runM(page, { steps });
+    assert.deepEqual(values(measuredRun), ["b", "j", "a2", ",0"]);
+    assert.ok(measuredRun.simulation.applied.some((a) => a.kind === "skip-links-in-tab-order"));
+    // Profiles that didn't measure it keep WebKit's own order (it stops on tabindex="0" links).
+    const baseline = await runPage({ profile, html: doc(page), scenario: { steps }, settleMs: 0, lint: false });
+    assert.deepEqual(values(baseline), ["a2", "b", "a2", ",0"]);
+  });
+
   browserIt("captures extra attributes at click time and passes them to reactions", async () => {
     const page = `<a href="#" id="go" data-action="go" data-value="7" data-focus-target="qty">Go</a><input id="qty">`;
     const r = await runM(page, {
