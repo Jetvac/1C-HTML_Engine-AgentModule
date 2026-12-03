@@ -4,7 +4,7 @@
 
 Windows x86, platform 8.3.27.1508, thin client, generated HTML without doctype (field adds HTML 4.0 Transitional → quirks) **(default profile)**
 
-Source: [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27.1508-thin.json). Provenance: **probe-run**, 2026-12-02. Produced by onec-html probe import. Viewport is the HTML field size in the probe form, not a fixed property of the client. Merged from 2 probe reports.
+Source: [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27.1508-thin.json). Provenance: **probe-run**, 2026-12-02. Produced by onec-html probe import. Viewport is the HTML field size in the probe form, not a fixed property of the client. Merged from 2 probe reports. host.stringWithoutHtmlTag, host.sameHtml and host.replaceTiming were measured with onec-html verify on 2026-12-03.
 
 ## Target
 
@@ -36,6 +36,9 @@ Source: [`profiles/win-x86-8.3.27.1508-thin.json`](../../profiles/win-x86-8.3.27
 | hrefForm | e1c://filev/<infobase>#probe-nav-script |
 | location | about:blank (origin null) |
 | unhandledLinkNavigation | replaces-document |
+| stringWithoutHtmlTag | loads-as-url |
+| sameHtml | no-reload |
+| replaceTiming | after-handler |
 
 ## Features
 

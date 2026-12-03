@@ -31,6 +31,19 @@ export interface HostConfig {
    * They appear in the trace and as "$attr.<name>" in onClick reaction steps. data-action and data-payload are always read.
    */
   captureAttributes: string[];
+  /**
+   * What the field does with an assigned string that contains no "<html". "loads-as-url": it navigates to the
+   * string as a URL and shows an error page (measured in 8.3.27). "shown": it renders it as HTML.
+   */
+  stringWithoutHtmlTag: "shown" | "loads-as-url";
+  /** Assigning the string the field already has. "no-reload": nothing happens, no DocumentComplete (measured in 8.3.27). */
+  sameHtml: "reload" | "no-reload";
+  /**
+   * When a replacement made inside a handler (an onClick / onDocumentComplete reaction) loads. "after-handler": once
+   * the handler returns, so later steps of the same reaction still reach the old document (measured in 8.3.27).
+   * "immediate": before the next step. Top-level steps always wait for the new document.
+   */
+  replaceTiming: "immediate" | "after-handler";
 }
 
 export const DEFAULT_HOST_CONFIG: HostConfig = {
@@ -41,6 +54,10 @@ export const DEFAULT_HOST_CONFIG: HostConfig = {
   unprovenClicks: "deliver",
   replace: "navigate",
   captureAttributes: [],
+  // Measured in 8.3.27 (the profile sets them); unmeasured profiles keep the permissive behaviour.
+  stringWithoutHtmlTag: "shown",
+  sameHtml: "reload",
+  replaceTiming: "immediate",
 };
 
 /**
@@ -144,6 +161,9 @@ export function normalizeScenario(raw: unknown, baseDir = process.cwd()): Scenar
     oneOf("scriptClicks", ["deliver", "drop"]);
     oneOf("unprovenClicks", ["deliver", "drop"]);
     oneOf("replace", ["navigate", "document-write"]);
+    oneOf("stringWithoutHtmlTag", ["shown", "loads-as-url"]);
+    oneOf("sameHtml", ["reload", "no-reload"]);
+    oneOf("replaceTiming", ["immediate", "after-handler"]);
     if (h.captureAttributes !== undefined && !(Array.isArray(h.captureAttributes) && h.captureAttributes.every((a) => typeof a === "string")))
       throw new Error("host.captureAttributes must be an array of attribute names");
     if (h.handledActions !== undefined && h.handledActions !== "*" && !Array.isArray(h.handledActions))

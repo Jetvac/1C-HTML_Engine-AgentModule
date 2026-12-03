@@ -48,6 +48,12 @@ export interface HostBehaviour {
   /** What a click on <a href="#x"> does when ПриНажатии leaves СтандартнаяОбработка = Истина. */
   unhandledLinkNavigation?: "replaces-document" | "in-page";
   location?: string;
+  /** What the field does with an assigned string that has no "<html": loads-as-url (navigates to it) or shown. */
+  stringWithoutHtmlTag?: "loads-as-url" | "shown";
+  /** Assigning the string the field already has: no-reload (no new document, no ДокументСформирован) or reload. */
+  sameHtml?: "no-reload" | "reload";
+  /** When a replacement made inside a handler loads: after-handler (later calls in it reach the old document) or immediate. */
+  replaceTiming?: "after-handler" | "immediate";
 }
 
 export interface Profile {

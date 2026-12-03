@@ -146,7 +146,17 @@ describe("detectors", () => {
   });
 
   it("ignores non-JS script types", () => {
-    assert.equal(lintText('<script type="application/json">{"a": () => 1}</script>').diagnostics.length, 0);
+    assert.equal(lintText('<html><script type="application/json">{"a": () => 1}</script></html>').diagnostics.length, 0);
+  });
+
+  it("flags a page without <html: error where measured, warning where not", () => {
+    const measured = new Linter(loadProfile("win-x86-8.3.27.1508-thin"));
+    for (const text of ["<p>x</p>", "<!doctype html><p>x</p>", "<body>x</body>"]) {
+      const d = measured.lint([{ file: "t.html", text }]).diagnostics.find((x) => x.id === "lint.noHtmlTag");
+      assert.equal(d?.severity, "error", text);
+    }
+    assert.equal(measured.lint([{ file: "t.html", text: "<HTML><p>x</p></HTML>" }]).diagnostics.length, 0);
+    assert.equal(lintText("<p>x</p>").diagnostics.find((x) => x.id === "lint.noHtmlTag")?.severity, "warning");
   });
 
   it("reports scripts that do not parse", () => {

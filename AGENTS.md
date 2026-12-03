@@ -188,6 +188,7 @@ Value conversion (measured):
    - A replacement gives a fresh window.
    - Scripted clicks reach OnClick.
    - An unhandled `<a href>` click destroys the document (`run.documentLost`).
+   - A string without `<html` shows an error page (`run.loadedAsUrl`), the same string again reloads nothing (`run.sameHtmlNoReload`), and a `replaceDocument` inside a reaction loads only after the reaction, so its later calls reach the old document (`run.callBeforeReplace`).
 
    For a profile that hasn't measured these, re-run with each value of the open host options (`documentComplete`, `replace`, `scriptClicks`, `unprovenClicks`). Your page should work under each. Initialization must be idempotent, and focus restore must survive a replacement.
 5. **Verify in real 1C** when 1C:Enterprise is installed on this machine (Windows; the training edition works):

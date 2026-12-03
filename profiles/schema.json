@@ -73,7 +73,10 @@
         "onClickEventData": { "type": "array", "items": { "type": "string" }, "description": "Keys of ДанныеСобытия in ПриНажатии." },
         "hrefForm": { "type": "string", "description": "What ДанныеСобытия.Href looks like for href=\"#x\"." },
         "location": { "type": "string", "description": "document.location / origin of a generated document." },
-        "unhandledLinkNavigation": { "enum": ["replaces-document", "in-page"], "description": "What a click on <a href=\"#x\"> does when ПриНажатии leaves СтандартнаяОбработка = Истина. replaces-document: the field navigates away and the page is lost." }
+        "unhandledLinkNavigation": { "enum": ["replaces-document", "in-page"], "description": "What a click on <a href=\"#x\"> does when ПриНажатии leaves СтандартнаяОбработка = Истина. replaces-document: the field navigates away and the page is lost." },
+        "stringWithoutHtmlTag": { "enum": ["loads-as-url", "shown"], "description": "What the field does with an assigned string that contains no \"<html\" (any case). loads-as-url: it navigates to the string as a URL and shows an error page." },
+        "sameHtml": { "enum": ["no-reload", "reload"], "description": "Assigning the string the field already has. no-reload: no new document and no ДокументСформирован; page state survives." },
+        "replaceTiming": { "enum": ["after-handler", "immediate"], "description": "When a replacement assigned inside a form handler loads. after-handler: once the handler returns, so a page-function call right after the assignment reaches the old document." }
       }
     }
   }

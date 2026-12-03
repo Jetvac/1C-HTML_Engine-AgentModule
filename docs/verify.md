@@ -69,7 +69,7 @@ Issues reuse the `run.*` ids where they mean the same thing (`run.pageError`, `r
 - **A click inside a click:** a button whose listener calls `link.click()` raises `ПриНажатии` for the link first, then for the button.
 - `Неопределено` arrives in JS as `undefined`, and numbers as numbers (as the probe measured).
 
-The emulator doesn't model the first three yet; `verify` catches them.
+The measured profiles record the first three as host behaviour (`stringWithoutHtmlTag`, `sameHtml`, `replaceTiming`), so `run` models them too (`run.loadedAsUrl`, `run.sameHtmlNoReload`, `run.callBeforeReplace`) and `lint` flags a page without `<html` (`lint.noHtmlTag`).
 
 ## Troubleshooting
 

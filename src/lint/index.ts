@@ -144,6 +144,19 @@ export class Linter {
         });
       if (kind === "html") {
         const r = analyzeHtml(text, input.file, this.detectors, sink);
+        const asUrl = this.profile.host?.stringWithoutHtmlTag;
+        if (text.trim() && !/<html/i.test(text) && asUrl !== "shown")
+          diagnostics.push({
+            id: "lint.noHtmlTag",
+            severity: asUrl === "loads-as-url" ? "error" : "warning",
+            message:
+              `The page has no <html tag. Assigned to the field as it is, 1C loads the string as a URL and shows a "couldn't resolve host" page` +
+              `${asUrl ? " (measured in this profile)" : " (measured in 8.3.27; not measured in this profile)"}. Wrap it in <html>…</html>; a doctype, <head> or <body> alone is not enough. ` +
+              "Ignore this for a fragment that BSL inserts into a full page.",
+            file: input.file,
+            line: 1,
+            column: 1,
+          });
         files.push({ file: input.file, kind, documentMode: r.documentMode, doctype: r.doctype, linked: r.linked, ...placeholders });
       } else if (kind === "css") {
         analyzeCss(text, base, this.detectors.css, sink);

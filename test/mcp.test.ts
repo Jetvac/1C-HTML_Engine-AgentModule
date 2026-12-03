@@ -101,7 +101,7 @@ describe("mcp server", { timeout: 60_000 }, () => {
     const { webkit } = await import("playwright");
     if (!existsSync(webkit.executablePath())) return t.skip("WebKit not installed");
     const r = await call("run_page", {
-      html: '<body><a href="#" data-action="go">Go</a><script>window.app = { ping: function () { return "pong"; } };</script></body>',
+      html: '<html><body><a href="#" data-action="go">Go</a><script>window.app = { ping: function () { return "pong"; } };</script></body></html>',
       scenario: { steps: [{ call: "app.ping" }, { click: "a" }] },
       screenshot: true,
     });

@@ -45,10 +45,13 @@ The mock host is a **model**. Where the profile has measured how 1C behaves, the
 | `unprovenClicks` | `deliver`, `drop` | Keyboard activation (Enter on a focused link) and clicks on an element nested inside the anchor. **8.3.27:** nested clicks are measured (delivered); keyboard is not measured, so this option still decides it. |
 | `captureAttributes` | `[]` or `["data-value", "data-focus-target"]` | Extra attributes read from the clicked anchor (or the clicked element when there is no anchor) at click time. They appear on the `OnClick` trace entry and as `"$attr.data-value"` in `onClick` reaction steps. `data-action` and `data-payload` are always read. |
 | `replace` | `navigate`, `document-write` | How a document replacement happens. `navigate` gives a fresh document and window, so page globals are gone. `document-write` writes into the same window. **Measured in 8.3.27:** `navigate`. |
+| `stringWithoutHtmlTag` | `shown`, `loads-as-url` | What the field does with a string that has no `<html`. `loads-as-url` shows an error page instead of the page (`run.loadedAsUrl`); ДокументСформирован still fires. **Measured in 8.3.27:** `loads-as-url`. |
+| `sameHtml` | `reload`, `no-reload` | Setting the string the field already has. `no-reload`: no new document and no ДокументСформирован; page state survives (`run.sameHtmlNoReload`). **Measured in 8.3.27:** `no-reload`. |
+| `replaceTiming` | `immediate`, `after-handler` | When a `replaceDocument` inside a reaction (a BSL handler) loads. `after-handler`: once the reaction's steps are done, so its later steps reach the old document (`run.callBeforeReplace`). Top-level steps always wait for the new document. **Measured in 8.3.27:** `after-handler`. |
 
 The profile overrides these options:
 - **Clicks:** a recorded status for `bridge.onClick.keyboard`, `bridge.onClick.nested` or `bridge.onClick.elementClick` sets that click kind: `pass` → deliver, `fail` → drop.
-- **DocumentComplete and replacement:** recorded host behaviour sets `documentComplete` and `replace`.
+- **DocumentComplete and replacement:** recorded host behaviour sets `documentComplete`, `replace`, `stringWithoutHtmlTag`, `sameHtml` and `replaceTiming`. The last three were measured with `onec-html verify` ([verify.md](verify.md)); without a measured profile the permissive defaults apply.
 
 The options a profile decided are listed in `report.host.measuredFromProfile`, and `report.host.clickPolicy` shows what actually applies.
 
@@ -146,6 +149,7 @@ Issues the host adds:
 | ID | Severity | When |
 | --- | --- | --- |
 | `run.documentLost` | error | A link click was left to standard processing; in the measured profile this navigates the field away and the page is lost. |
+| `run.loadedAsUrl` | error | The string has no `<html`, so the field loaded it as a URL and shows an error page (`stringWithoutHtmlTag`). |
 | `run.callMissingFunction` | error | The host called a page function that doesn't exist in the current generation. |
 | `run.callException` | error | A page function threw. |
 | `run.reactionFailed` | error | A reaction step failed (e.g. a selector wasn't found). |
@@ -159,6 +163,8 @@ Issues the host adds:
 | `run.slowLoad` | warning | A document took over a second to reach `DOMContentLoaded`. |
 | `run.superlinear` | warning | (sweep) Time per item grew more than 2× across the sweep. |
 | `run.focusNotApplied` | warning | A `focus` or `press … on` target couldn't take focus. |
+| `run.sameHtmlNoReload` | warning | A replacement set the string the field already has, so nothing reloaded (`sameHtml`). |
+| `run.callBeforeReplace` | warning | A reaction called the page (or touched the DOM) after its own `replaceDocument`; that reached the old document (`replaceTiming`). Do it in `onDocumentComplete`. |
 | `run.staleReaction` | info | A reaction from an older document generation ran after replacement. The page must ignore it. |
 
 ## Example

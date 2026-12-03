@@ -169,6 +169,12 @@ const CALL_PAGE_FUNCTION = String.raw`function (req) {
   }
 }`;
 
+/** Steps that reach the document from BSL. */
+const HOST_DOM_STEPS = new Set(["call", "getElementById", "setInnerHTML", "setValue", "setClassName", "setStyleDisplay"]);
+
+/** What the field shows after navigating to a string that isn't HTML (stands in for the platform's error page). */
+const URL_ERROR_PAGE = "<html><head><title>Navigation error</title></head><body><h3>Couldn't resolve host name</h3><p>onec-html: the field loaded the assigned string as a URL because it has no &lt;html tag.</p></body></html>";
+
 const FEATURE_FOR_KIND = {
   keyboard: "bridge.onClick.keyboard",
   nested: "bridge.onClick.nested",
@@ -236,6 +242,12 @@ export class MockHost {
   readonly perf: PerformanceData;
   private loadStarted = 0;
   private currentStep = "load";
+  /** The string the field was last given (generated and template modes). */
+  private fieldHtml: string | undefined;
+  /** Inside an onClick / onDocumentComplete reaction (a BSL handler). */
+  private inReaction = false;
+  /** A replacement assigned in the running handler that loads once it returns (replaceTiming after-handler). */
+  private deferredReplace: { html: string | undefined } | undefined;
 
   private constructor(opts: MockHostOptions) {
     this.opts = opts;
@@ -246,6 +258,9 @@ export class MockHost {
     const fromProfile: Partial<HostConfig> = {};
     if (measured.documentComplete) fromProfile.documentComplete = measured.documentComplete;
     if (measured.replace) fromProfile.replace = measured.replace;
+    if (measured.stringWithoutHtmlTag) fromProfile.stringWithoutHtmlTag = measured.stringWithoutHtmlTag;
+    if (measured.sameHtml) fromProfile.sameHtml = measured.sameHtml;
+    if (measured.replaceTiming) fromProfile.replaceTiming = measured.replaceTiming;
     for (const k of Object.keys(fromProfile)) if (!(opts.scenario?.host && k in opts.scenario.host)) this.fromProfile.push(k);
     this.config = { ...DEFAULT_HOST_CONFIG, ...fromProfile, ...(opts.scenario?.host ?? {}) };
     this.policy = clickPolicy(opts.profile, this.config);
@@ -305,15 +320,35 @@ export class MockHost {
    * Reactions it queues run afterwards; call idle() to wait for them.
    */
   async load(html: string | undefined): Promise<void> {
+    const { mode } = this.opts;
+    const isString = mode !== "url" && html !== undefined;
+    if (isString && this.generation > 0 && html === this.fieldHtml && this.config.sameHtml === "no-reload") {
+      this.record("replace-document", { mode, skipped: "same-html" });
+      this.issue(
+        "run.sameHtmlNoReload",
+        "warning",
+        `The field was set to the HTML string it already has. 1C keeps the current document (and its state) and doesn't fire ДокументСформирован${this.fromProfile.includes("sameHtml") ? " (measured in this profile)" : " (measured in 8.3.27)"}. Change the string (e.g. a version comment) when you need a fresh document, or update the page through its functions instead.`,
+      );
+      return;
+    }
+    const asUrl = isString && !/<html/i.test(html!) && this.config.stringWithoutHtmlTag === "loads-as-url";
+    this.fieldHtml = isString ? html : undefined;
     this.generation++;
     this.loadStarted = Date.now();
     this.perf.loads.push({ generation: this.generation });
     this.loading = true;
-    const { mode } = this.opts;
-    this.record(this.generation === 1 ? "load-document" : "replace-document", { mode, replace: this.generation === 1 ? undefined : this.config.replace });
+    this.record(this.generation === 1 ? "load-document" : "replace-document", { mode, replace: this.generation === 1 ? undefined : this.config.replace, ...(asUrl ? { loadedAsUrl: true } : {}) });
+    if (asUrl)
+      this.issue(
+        "run.loadedAsUrl",
+        "error",
+        `Generation ${this.generation}: the string has no <html, so 1C navigates to it as a URL and shows a "couldn't resolve host" page instead of the page${this.fromProfile.includes("stringWithoutHtmlTag") ? " (measured in this profile)" : " (measured in 8.3.27)"}. Wrap the content in <html>…</html>; a doctype, <head> or <body> alone is not enough.`,
+      );
     const waitUntil = this.config.documentComplete === "domcontentloaded" ? "domcontentloaded" : "load";
     try {
-      if (mode === "generated") {
+      if (asUrl) {
+        await this.page.goto(`data:text/html;charset=utf-8;base64,${Buffer.from(URL_ERROR_PAGE, "utf8").toString("base64")}`, { waitUntil });
+      } else if (mode === "generated") {
         if (this.generation > 1 && this.config.replace === "document-write") {
           // Same window, new document. document.open() drops every listener, so reinstall click capture.
           await this.page.evaluate((h) => {
@@ -428,6 +463,7 @@ export class MockHost {
           this.loading = false;
         }
         this.record("document-lost", { href: data.href, anchorId: data.anchor?.id ?? null });
+        this.fieldHtml = undefined; // not measured: whether 1C would reload the same string now
       })
       .catch((err) => this.issue("run.reactionFailed", "error", `simulated navigation failed: ${(err as Error).message}`))
       .finally(() => {
@@ -446,12 +482,19 @@ export class MockHost {
         this.record("reaction-start", { label });
         const outer = this.currentStep;
         this.currentStep = label;
+        this.inReaction = true;
+        this.deferredReplace = undefined;
         try {
           for (const step of reaction.steps) await this.runStep(step, label, vars);
         } finally {
           this.currentStep = outer;
+          this.inReaction = false;
         }
         this.record("reaction-end", { label });
+        // The handler returned: a replacement it assigned loads now.
+        const deferred = this.deferredReplace as { html: string | undefined } | undefined; // set by runStep
+        this.deferredReplace = undefined;
+        if (deferred) await this.load(deferred.html);
       })
       .catch((err) => {
         this.issue("run.reactionFailed", "error", `${label} failed: ${(err as Error).message}`);
@@ -506,6 +549,12 @@ export class MockHost {
     const s = step as Record<string, any>;
     const page = this.page;
     this.record("step", { source: label, step: original });
+    if (this.deferredReplace && HOST_DOM_STEPS.has(kind))
+      this.issue(
+        "run.callBeforeReplace",
+        "warning",
+        `${label}: ${kind}${kind === "call" ? ` ${s.call}` : ""} ran on the old document (generation ${this.generation}). A replacement assigned earlier in the same handler loads only after the handler returns${this.fromProfile.includes("replaceTiming") ? " (measured in this profile)" : " (measured in 8.3.27)"}. Do this in onDocumentComplete (ДокументСформирован) of the new document instead.`,
+      );
     let result: unknown;
     switch (kind) {
       case "click":
@@ -583,9 +632,15 @@ export class MockHost {
       case "setStyleDisplay":
         result = await this.setProperty(s.setStyleDisplay.id, "style.display", s.setStyleDisplay.value);
         break;
-      case "replaceDocument":
-        await this.load(s.replaceDocument.file ? readFileSync(s.replaceDocument.file, "utf8") : s.replaceDocument.html);
+      case "replaceDocument": {
+        const html = s.replaceDocument.file ? readFileSync(s.replaceDocument.file, "utf8") : s.replaceDocument.html;
+        if (this.inReaction && this.config.replaceTiming === "after-handler") {
+          this.deferredReplace = { html };
+          this.record("replace-deferred", { until: "the handler returns" });
+          result = { deferred: true };
+        } else await this.load(html);
         break;
+      }
       case "wait":
         await sleep(s.wait);
         break;
@@ -725,6 +780,7 @@ export class MockHost {
       assumptions: [
         `DocumentComplete fires after ${this.config.documentComplete}${this.config.documentCompleteDelayMs ? ` + ${this.config.documentCompleteDelayMs}ms` : ""} (${this.fromProfile.includes("documentComplete") ? "measured in profile" : "real order not measured"})`,
         `document replacement: ${this.config.replace} (${this.fromProfile.includes("replace") ? "measured in profile" : "not measured"})`,
+        `a string without <html: ${this.config.stringWithoutHtmlTag}; the same string again: ${this.config.sameHtml}; a replacement inside a handler loads: ${this.config.replaceTiming} (${["stringWithoutHtmlTag", "sameHtml", "replaceTiming"].every((k) => this.fromProfile.includes(k)) ? "measured in profile" : "not measured in this profile; 8.3.27 measured loads-as-url / no-reload / after-handler"})`,
         `keyboard/nested/scripted clicks: ${this.policy.keyboard}/${this.policy.nested}/${this.policy.script} (clickPolicy is what applies; profile measurements override the scriptClicks/unprovenClicks options)`,
         "the emulator fires DocumentComplete as soon as it can after the chosen event but can't hold back load: for a fast document load may already have fired (see loadAlreadyFired), while in 1C DocumentComplete comes before load",
         "BSL value conversion: JSON values only; {\"$undefined\": true} stands for Неопределено",

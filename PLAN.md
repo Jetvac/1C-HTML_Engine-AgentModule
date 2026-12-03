@@ -55,6 +55,7 @@ Statuses: `pass`, `fail`, `degraded`, `not-tested`, `blocked-by-host`. A JSON Sc
 | D | **Static linter** (CLI) | Parses HTML (parse5), CSS (postcss), inline/linked JS (acorn) → detects catalog features → looks them up in the chosen profile → JSON/SARIF/text report. | Agents, CI |
 | E | **Emulator** (CLI + library) | Playwright WebKit (primary) and Chromium (secondary baseline) with a profile-driven *simulation layer* and a *mock host*. | Agents, CI, humans |
 | F | **Probe kit** | A self-contained probe HTML page + a BSL form module/`.epf` external data processor. Run inside real 1C, it produces a profile JSON (page-side report + host-side report). | Maintainers, contributors |
+| H | **Verify** (CLI + MCP) | `onec-html verify`: builds a small external data processor, runs the page in a real HTML document field of the installed 1C client, plays the same scenario with real BSL handlers and reports measured results plus a screenshot. New host behaviour it finds goes into the profiles, so `lint` and `run` follow it. | Agents with 1C installed, maintainers |
 | G | **Fixtures & ledger** | The acceptance fixtures from the reference doc (bootstrap/reload, bridge round trip, focus across regeneration, responsive table, scrollers, controls). Ledger records expected vs. observed vs. simulated per target. | Regression tests |
 
 ### 3.1 Emulator details
@@ -128,6 +129,7 @@ skills/1c-html/SKILL.md   # Claude Code skill wrapper
 | **M3 — Mock host + bridge fixtures** (done: 2026-12-02; focus-restore and responsive-table fixtures still to add) | DocumentComplete ordering, OnClick convention, page-function calls, regeneration + focus restore fixtures. | Yes — catches lifecycle bugs. |
 | **M4 — Probe kit** (done: 2026-12-02; 8.3.27 thin client measured) | probe.html + BSL processor that emits a schema-valid profile; first fresh profile replaces the transcribed one. | Closes the loop with real 1C. |
 | **M5 — Distribution** (done: 2026-12-02; `npx github:` install, Claude skill, MCP server, CI with docs check; 2026-12-03: portable Windows build without Node.js, release workflow; npm registry publish and Linux/macOS portable builds not done) | npm package (`npx`), Claude skill, MCP server, CI that checks generated docs. | Adoption. |
+| **M6 — Verify in real 1C** (done: 2026-12-03; Windows thin client only, screenshot is the whole window) | `onec-html verify` / `verify_page`. Three measured host rules (`<html` required, same string doesn't reload, replacement loads after the handler) recorded in the 8.3.27 profiles and modelled by `lint` and `run`. | Yes — measured evidence instead of simulation. |
 
 ## 6. Decisions needed
 

@@ -24,7 +24,7 @@
     "kind": "probe-run",
     "date": "2026-12-02",
     "probeVersion": "1",
-    "notes": "Produced by onec-html probe import. Viewport is the HTML field size in the probe form, not a fixed property of the client. Merged from 2 probe reports."
+    "notes": "Produced by onec-html probe import. Viewport is the HTML field size in the probe form, not a fixed property of the client. Merged from 2 probe reports. host.stringWithoutHtmlTag, host.sameHtml and host.replaceTiming were measured with onec-html verify on 2026-12-03."
   },
   "features": {
     "bridge.documentComplete": {
@@ -443,6 +443,9 @@
     ],
     "hrefForm": "e1c://filev/<infobase>#probe-nav-script",
     "location": "about:blank (origin null)",
-    "unhandledLinkNavigation": "replaces-document"
+    "unhandledLinkNavigation": "replaces-document",
+    "stringWithoutHtmlTag": "loads-as-url",
+    "sameHtml": "no-reload",
+    "replaceTiming": "after-handler"
   }
 }

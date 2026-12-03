@@ -13,6 +13,8 @@ const bridgeHtml = readFileSync(fixture("bridge.html"), "utf8");
 const run = (scenario: Scenario, html = bridgeHtml, extra = {}) => runPage({ profile, html, scenario, settleMs: 0, lint: false, ...extra });
 const trace = (r: RunReport, type: string) => (r.host.trace as Record<string, any>[]).filter((e) => e.type === type);
 const issueIds = (r: RunReport) => r.issues.map((i) => i.id);
+/** 1C shows a string as HTML only if it contains <html (measured in 8.3.27). */
+const doc = (body: string) => (/<html/i.test(body) ? body : `<html><body>${body}</body></html>`);
 
 let webkitInstalled = true;
 before(async () => {
@@ -158,7 +160,7 @@ describe("mock host (webkit)", { timeout: 180_000 }, () => {
 
 describe("emulator features from the first agent trial", { timeout: 60_000 }, () => {
   const measured = loadProfile("win-x86-8.3.27.1508-thin");
-  const runMeasured = (html: string, scenario: Scenario = {}, extra = {}) => runPage({ profile: measured, html, scenario, settleMs: 0, ...extra });
+  const runMeasured = (html: string, scenario: Scenario = {}, extra = {}) => runPage({ profile: measured, html: doc(html), scenario, settleMs: 0, ...extra });
 
   browserIt("sets the viewport by option and resizes mid-run", async () => {
     const page = '<div id="w"></div><script>window.app = { w: function () { return String(window.innerWidth); } };</script>';
@@ -180,7 +182,7 @@ window.app = {
     const r = await runMeasured(page, {
       vars: { state: "" },
       onDocumentComplete: { steps: [{ call: "app.restore", args: ["$state"] }] },
-      steps: [{ fill: "new", into: "#q" }, { scroll: "#list", top: 300 }, { call: "app.getState", as: "state" }, { replaceDocument: { html: page } }, { snapshot: "after" }],
+      steps: [{ fill: "new", into: "#q" }, { scroll: "#list", top: 300 }, { call: "app.getState", as: "state" }, { replaceDocument: { html: doc(page) + "<!-- v2 -->" } }, { snapshot: "after" }],
     });
     assert.deepEqual(r.pageErrors, []);
     const restores = trace(r, "call").filter((c) => c.name === "app.restore").map((c) => c.value);
@@ -217,7 +219,7 @@ window.app = {
 
 describe("feedback round 2: keys, attributes, performance, test data", { timeout: 120_000 }, () => {
   const measured = loadProfile("win-x86-8.3.27.1508-thin");
-  const runM = (html: string, scenario: Scenario = {}, extra = {}) => runPage({ profile: measured, html, scenario, settleMs: 0, ...extra });
+  const runM = (html: string, scenario: Scenario = {}, extra = {}) => runPage({ profile: measured, html: doc(html), scenario, settleMs: 0, ...extra });
 
   browserIt("keyDown held across a replacement sends a repeat keydown to the new document", async () => {
     const page = `<input id="f"><script>
@@ -225,7 +227,7 @@ describe("feedback round 2: keys, attributes, performance, test data", { timeout
       window.app = { keys: function () { return (window.keys || []).join(","); } };
     </script>`;
     const r = await runM(page, {
-      steps: [{ keyDown: "Enter", on: "#f" }, { replaceDocument: { html: page } }, { focus: "#f" }, { keyDown: "Enter" }, { keyUp: "Enter" }, { call: "app.keys" }],
+      steps: [{ keyDown: "Enter", on: "#f" }, { replaceDocument: { html: doc(page) + "<!-- v2 -->" } }, { focus: "#f" }, { keyDown: "Enter" }, { keyUp: "Enter" }, { call: "app.keys" }],
     });
     assert.equal(trace(r, "call")[0]!.value, "Enter:repeat");
   });
@@ -270,13 +272,13 @@ describe("preview", { timeout: 60_000 }, () => {
     const { tmpdir } = await import("node:os");
     const dir = mkdtempSync(join(tmpdir(), "onec-preview-test-"));
     const file = join(dir, "p.html");
-    writeFileSync(file, "<p>one</p>");
+    writeFileSync(file, "<html><p>one</p></html>");
     const lines: string[] = [];
     let finish!: () => void;
     const until = new Promise<void>((ok) => (finish = ok));
     const done = runPage({
       profile: loadProfile(),
-      html: "<p>one</p>",
+      html: "<html><p>one</p></html>",
       file,
       settleMs: 0,
       preview: {
@@ -285,7 +287,7 @@ describe("preview", { timeout: 60_000 }, () => {
         until,
         log: (line) => {
           lines.push(line);
-          if (line.startsWith("Watching")) setTimeout(() => writeFileSync(file, "<p>two</p>"), 100);
+          if (line.startsWith("Watching")) setTimeout(() => writeFileSync(file, "<html><p>two</p></html>"), 100);
           if (line.includes("DocumentComplete") && lines.some((l) => l.startsWith("File changed"))) finish();
         },
       },
@@ -293,5 +295,53 @@ describe("preview", { timeout: 60_000 }, () => {
     const r = await done;
     assert.equal(r.host.generations, 2, lines.join("\n"));
     assert.ok(lines.some((l) => l.startsWith("File changed: lint 0 error(s)")));
+  });
+});
+
+describe("field rules measured with verify (8.3.27)", { timeout: 60_000 }, () => {
+  const measured = loadProfile("win-x86-8.3.27.1508-thin");
+  const runM = (html: string, scenario: Scenario = {}) => runPage({ profile: measured, html, scenario, settleMs: 0, lint: false });
+  const page = (n: number) => `<html><body><input id="q"><script>window.app = { n: function () { return "${n}"; } };</script></body></html>`;
+
+  browserIt("a string without <html loads as a URL (error page), with DocumentComplete", async () => {
+    const r = await runM('<!doctype html><p id="x">x</p><script>window.app = { n: function () { return "1"; } };</script>', {
+      onDocumentComplete: { steps: [{ call: "app.n" }] },
+    });
+    assert.ok(issueIds(r).includes("run.loadedAsUrl"));
+    assert.equal(trace(r, "load-document")[0]!.loadedAsUrl, true);
+    assert.equal(trace(r, "DocumentComplete").length, 1);
+    assert.equal(trace(r, "call")[0]!.outcome, "missing-function");
+    // The baseline profile hasn't measured it: shown as HTML.
+    const baseline = await runPage({ profile, html: "<p>x</p>", settleMs: 0, lint: false });
+    assert.ok(!issueIds(baseline).includes("run.loadedAsUrl"));
+  });
+
+  browserIt("the same string again reloads nothing and keeps page state", async () => {
+    const r = await runM(page(1), {
+      onDocumentComplete: { steps: [{ call: "app.n" }] },
+      steps: [{ fill: "typed", into: "#q" }, { replaceDocument: { html: page(1) } }, { snapshot: "after" }],
+    });
+    assert.ok(issueIds(r).includes("run.sameHtmlNoReload"));
+    assert.equal(r.host.generations, 1);
+    assert.equal(trace(r, "DocumentComplete").length, 1);
+    assert.equal(trace(r, "snapshot")[0]!.controls.find((c: { id: string }) => c.id === "q").value, "typed");
+    const forced = await runM(page(1), { host: { sameHtml: "reload" }, steps: [{ replaceDocument: { html: page(1) } }] });
+    assert.equal(forced.host.generations, 2);
+  });
+
+  browserIt("a replacement inside a handler loads after it returns; calls before that reach the old document", async () => {
+    const html = page(1).replace("<input", '<a href="#" id="go" data-action="go">go</a><input');
+    const next = html.replace('return "1"', 'return "2"');
+    const r = await runM(html, {
+      onClick: { go: { steps: [{ replaceDocument: { html: next } }, { call: "app.n" }] } },
+      onDocumentComplete: { steps: [{ call: "app.n" }] },
+      steps: [{ click: "#go" }],
+    });
+    const calls = trace(r, "call").map((c) => [c.generation, c.value]);
+    assert.deepEqual(calls, [[1, "1"], [1, "1"], [2, "2"]]);
+    assert.ok(issueIds(r).includes("run.callBeforeReplace"));
+    const immediate = await runM(html, { host: { replaceTiming: "immediate" }, onClick: { go: { steps: [{ replaceDocument: { html: next } }, { call: "app.n" }] } }, steps: [{ click: "#go" }] });
+    assert.deepEqual(trace(immediate, "call").map((c) => c.value), ["2"]);
+    assert.ok(!issueIds(immediate).includes("run.callBeforeReplace"));
   });
 });
