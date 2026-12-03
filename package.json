@@ -1,6 +1,6 @@
 {
   "name": "onec-html",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "description": "Constraints, linter and emulator for the 1C:Enterprise HTML Document Field, for AI agents and humans.",
   "type": "module",
