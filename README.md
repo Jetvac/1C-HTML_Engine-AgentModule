@@ -19,9 +19,24 @@ Give your agent a link to this repository. It should start with [AGENTS.md](AGEN
 | [fixtures/](fixtures/) | Test pages |
 | [PLAN.md](PLAN.md) | Roadmap |
 
+## Without Node.js (portable build)
+
+Windows: download `onec-html-win-x64.zip` from [Releases](https://github.com/Jetvac/1C-HTML_Engine-AgentModule/releases) and unpack it anywhere. It contains `onec-html.exe` with Node.js built in, the app, Playwright and the WebKit build (about 105 MB zipped, 290 MB unpacked). Nothing else is downloaded or installed.
+
+```
+onec-html.exe lint page.html
+onec-html.exe run page.html --scenario page.scenario.json
+onec-html.exe preview page.html
+claude mcp add onec-html -- "C:\Tools\onec-html-win-x64\onec-html.exe" mcp
+```
+
+Every command below works the same way with `onec-html.exe` in place of `node dist/cli.js`. The rules and docs are inside, in `app/`. Windows may warn on first start because the executable isn't code-signed.
+
+To build it yourself (Node.js 25.5+ needed on the build machine only): `npm ci && npm run build:portable`. The result is in `build/portable/`. The archive is for the OS it is built on; Linux and macOS builds aren't published yet.
+
 ## Linter
 
-Requires Node 20+.
+Requires Node 20+ (or the portable build above).
 
 ```
 npm install                       # also builds dist/
@@ -74,7 +89,7 @@ This writes measured profiles to `profiles/`. The default profile, `win-x86-8.3.
 claude mcp add onec-html -- npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp
 ```
 
-Other clients take the same command (`npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp`). For `run_page`, install WebKit once with `npx -y github:Jetvac/1C-HTML_Engine-AgentModule install-browser`.
+Other clients take the same command (`npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp`). For `run_page`, install WebKit once with `npx -y github:Jetvac/1C-HTML_Engine-AgentModule install-browser`. With the [portable build](#without-nodejs-portable-build), the command is the full path to `onec-html.exe` with the argument `mcp`, and WebKit is already included.
 
 **Claude Code skill.** Copy [skills/1c-html/](skills/1c-html/) into `.claude/skills/` of your project (or `~/.claude/skills/`). The skill tells the agent when and how to use the tools above.
 
@@ -88,4 +103,5 @@ npm run validate     # catalog/profile schema and consistency
 npm run typecheck
 npm run docs:build   # regenerate docs/profiles/ and the status blocks after changing a profile
 npm run docs:check   # CI: fails if generated docs are stale
+npm run build:portable  # portable folder and archive for this OS (tools/build-portable.ts)
 ```

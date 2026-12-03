@@ -15,11 +15,13 @@
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "docs:build": "tsx src/cli.ts docs build",
-    "docs:check": "tsx src/cli.ts docs check"
+    "docs:check": "tsx src/cli.ts docs check",
+    "build:portable": "tsx tools/build-portable.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "ajv": "^8.17.1",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   },

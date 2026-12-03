@@ -12,7 +12,7 @@ The field is not a modern browser. Before you write the page, read the rules. Ch
 Use whichever is available, in this order:
 
 1. **MCP tools** (server `onec-html`): `get_rules`, `lint_html`, `run_page`, `preview_page`, `list_profiles`, `show_profile`.
-2. **CLI**: `npx -y github:Jetvac/1C-HTML_Engine-AgentModule <command>`, or `node dist/cli.js <command>` inside a clone.
+2. **CLI**: `npx -y github:Jetvac/1C-HTML_Engine-AgentModule <command>`, or `node dist/cli.js <command>` inside a clone, or `onec-html.exe <command>` from the portable build (no Node.js, WebKit included).
    - `lint page.html --format json` (exit 1 = errors)
    - `run page.html --format json --screenshot page.png [--viewport 480x700] [--scenario s.json]` (needs `install-browser` once)
    - `profile list`, `profile show <id> --format json`

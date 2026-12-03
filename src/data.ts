@@ -73,6 +73,18 @@ export const packageRoot: string = (() => {
   }
 })();
 
+/**
+ * How to start this CLI in a child process. The portable build's launcher sets ONEC_HTML_EXE to
+ * itself; it takes the command line directly, with no script argument.
+ */
+export function cliCommand(): { command: string; args: string[] } {
+  const exe = process.env.ONEC_HTML_EXE;
+  if (exe) return { command: exe, args: [] };
+  const dist = join(packageRoot, "dist", "cli.js");
+  if (existsSync(dist)) return { command: process.execPath, args: [dist] };
+  return { command: process.execPath, args: ["--import", "tsx", join(packageRoot, "src", "cli.ts")] };
+}
+
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, "utf8")) as T;
 
 export function loadCatalog(): Catalog {

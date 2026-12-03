@@ -1,12 +1,12 @@
 // MCP server (stdio): the linter, the emulator and the profiles as tools, so an agent can call them
 // without shelling out. Start with `onec-html mcp`. Nothing here may write to stdout except the transport.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import * as z from "zod";
-import { DEFAULT_PROFILE, listProfiles, loadCatalog, loadProfile, packageRoot, statusOf } from "./data.js";
+import { cliCommand, DEFAULT_PROFILE, listProfiles, loadCatalog, loadProfile, packageRoot, statusOf } from "./data.js";
 import { Linter, kindOf, type LintInput } from "./lint/index.js";
 
 const VERSION = (JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")) as { version: string }).version;
@@ -152,8 +152,8 @@ export function createServer(): McpServer {
       try {
         const { spawn } = await import("node:child_process");
         const { openSync } = await import("node:fs");
-        const cli = join(packageRoot, existsSync(join(packageRoot, "dist", "cli.js")) ? join("dist", "cli.js") : join("src", "cli.ts"));
-        const argv = [cli, "preview", resolve(args.path), "--format", "json"];
+        const cli = cliCommand();
+        const argv = [...cli.args, "preview", resolve(args.path), "--format", "json"];
         if (args.profile) argv.push("--profile", args.profile);
         if (args.viewport) argv.push("--viewport", args.viewport);
         if (args.scenarioPath) argv.push("--scenario", resolve(args.scenarioPath));
@@ -162,8 +162,7 @@ export function createServer(): McpServer {
         const dir = mkdtempSync(join(tmpdir(), "onec-html-preview-"));
         const logFile = join(dir, "preview.log");
         const fd = openSync(logFile, "a");
-        const execArgv = cli.endsWith(".ts") ? ["--import", "tsx"] : [];
-        const child = spawn(process.execPath, [...execArgv, ...argv], { detached: true, stdio: ["ignore", fd, fd], cwd: packageRoot });
+        const child = spawn(cli.command, argv, { detached: true, stdio: ["ignore", fd, fd], cwd: packageRoot });
         child.unref();
         return json({ opened: true, pid: child.pid, log: logFile, note: "A WebKit window is opening. It reloads when the file is saved. Host events and the final report go to the log file." });
       } catch (e) {
