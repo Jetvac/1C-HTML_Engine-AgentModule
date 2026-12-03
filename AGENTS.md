@@ -166,9 +166,17 @@ Value conversion (measured):
      - `--mode template`: serves the file's folder on 127.0.0.1, so relative CSS, JS and images load.
      - `--raw`: the same run without simulations, so you can see which differences come from the simulation layer.
 
+   **Performance and data volume.** Every run reports load times, the script and layout time of each page-function call, and main-thread stalls (`performance`, plus `run.slowCall` / `run.mainThreadStall`). To test with real-sized data, give the scenario a data source and render it at several sizes:
+   ```
+   onec-html run page.html --scenario s.json --data rows=rows.json --sweep count=100,1000,10000 --format text
+   ```
+   The scenario passes `{"$json": "rows", "count": "$count"}` to the render function. The source is a JSON file or a small `.mjs` module that builds the rows. A `run.superlinear` warning means the page's cost per row grows with the data. These timings come from a modern WebKit; compare sizes and versions with them, and expect 1C to be slower.
+
+   **Showing the page to the user.** When the user asks to see the page, run `onec-html preview page.html` (MCP: `preview_page`). It opens a visible window with the same field size, simulations and mock host. Host events print as they happen, and saving the file re-renders it. Run it in the background; it ends when the user closes the window (or types `q` and Enter in its terminal).
+
    The emulator is a modern WebKit, not V8WebKit. It runs syntax and APIs that the target may reject; the linter catches those. A `run.notSimulated` **warning** means the page uses a layout feature the emulator renders but 1C doesn't (e.g. restacked table cells), so the screenshot will look right where 1C won't.
 
-   **Testing the bridge.** Add `--scenario s.json` (format: [docs/scenarios.md](docs/scenarios.md)). A mock 1C host does what the scenario says: it fires `ДокументСформирован`, delivers `data-action` anchor clicks as `OnClick` (cancelling navigation for handled actions), calls page functions, writes nodes, and replaces the document. Scenario steps cover clicking, typing, `fill`, `scroll` and `resize`. A step with `"as": "state"` keeps its result, and later steps or the `onDocumentComplete` reaction use it as `"$state"`, so you can model "save state → replace document → restore". Check `report.host.trace` and the `run.*` issues.
+   **Testing the bridge.** Add `--scenario s.json` (format: [docs/scenarios.md](docs/scenarios.md)). A mock 1C host does what the scenario says: it fires `ДокументСформирован`, delivers `data-action` anchor clicks as `OnClick` (cancelling navigation for handled actions), calls page functions, writes nodes, and replaces the document. Scenario steps cover clicking, typing, holding keys (`keyDown`/`keyUp`), `fill`, `scroll` and `resize`. If your templates carry more than `data-payload` (e.g. `data-value`, `data-focus-target`), list those attributes in `host.captureAttributes` to see them in the trace and use them in reactions. A step with `"as": "state"` keeps its result, and later steps or the `onDocumentComplete` reaction use it as `"$state"`, so you can model "save state → replace document → restore". Check `report.host.trace` and the `run.*` issues.
 
    With a measured profile (the 8.3.27 default), the host follows what was measured:
    - DocumentComplete fires after `DOMContentLoaded`. The emulator can't hold back `load`, so `load` may already have fired; the trace entry says so.

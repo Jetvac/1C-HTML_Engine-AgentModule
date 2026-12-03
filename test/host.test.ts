@@ -64,7 +64,7 @@ describe("mock host (webkit)", { timeout: 180_000 }, () => {
       [2, "app.render", "ok", "rendered:1"], // fresh window after replacement: page globals reset
     ]);
     const onClick = trace(r, "OnClick").map((e) => [e.action, e.standardProcessing]);
-    assert.deepEqual(onClick, [["open", false], ["unknown", true], [null, true], ["save", false]]);
+    assert.deepEqual(onClick, [["open", false], [null, true], ["save", false]]);
     const scripted = trace(r, "click").find((c) => c.kind === "script")!;
     assert.equal(scripted.action, "save");
     assert.equal(scripted.delivered, false);
@@ -72,8 +72,17 @@ describe("mock host (webkit)", { timeout: 180_000 }, () => {
     assert.equal(r.host.generations, 2);
     assert.deepEqual(trace(r, "DocumentComplete").map((e) => e.generation), [1, 2]);
     assert.equal(trace(r, "focus").at(-1)!.element.id, "qty");
-    for (const id of ["run.callMissingFunction", "run.unprovenClick", "run.unhandledAction", "run.hostMissingNode"]) assert.ok(issueIds(r).includes(id), id);
+    for (const id of ["run.callMissingFunction", "run.unprovenClick", "run.hostMissingNode"]) assert.ok(issueIds(r).includes(id), id);
     assert.equal(r.summary.errors, 1);
+  });
+
+  browserIt("unhandled-link example: lost document in 8.3.27, plain navigation warning in the baseline", async () => {
+    const scenario = loadScenario(fixture("unhandled-link.scenario.json"));
+    const measured = await runPage({ profile: loadProfile("win-x86-8.3.27.1508-thin"), html: bridgeHtml, file: fixture("bridge.html"), scenario, settleMs: 0, lint: false });
+    assert.ok(issueIds(measured).includes("run.documentLost"));
+    const baseline = await runPage({ profile, html: bridgeHtml, file: fixture("bridge.html"), scenario, settleMs: 0, lint: false });
+    assert.ok(issueIds(baseline).includes("run.unhandledAction"));
+    assert.ok(!issueIds(baseline).includes("run.documentLost"));
   });
 
   browserIt("DocumentComplete runs after load by default; none disables it", async () => {
@@ -203,5 +212,86 @@ window.app = {
     const table = await runMeasured("<style>@media (max-width: 9999px) { td { display: block } }</style><table><tr><td>a</td><td>b</td></tr></table>");
     const notes = table.issues.filter((i) => i.id === "run.notSimulated");
     assert.deepEqual(notes.map((i) => i.severity), ["warning"]);
+  });
+});
+
+describe("feedback round 2: keys, attributes, performance, test data", { timeout: 120_000 }, () => {
+  const measured = loadProfile("win-x86-8.3.27.1508-thin");
+  const runM = (html: string, scenario: Scenario = {}, extra = {}) => runPage({ profile: measured, html, scenario, settleMs: 0, ...extra });
+
+  browserIt("keyDown held across a replacement sends a repeat keydown to the new document", async () => {
+    const page = `<input id="f"><script>
+      document.addEventListener("keydown", function (e) { (window.keys = window.keys || []).push(e.key + (e.repeat ? ":repeat" : "")); });
+      window.app = { keys: function () { return (window.keys || []).join(","); } };
+    </script>`;
+    const r = await runM(page, {
+      steps: [{ keyDown: "Enter", on: "#f" }, { replaceDocument: { html: page } }, { focus: "#f" }, { keyDown: "Enter" }, { keyUp: "Enter" }, { call: "app.keys" }],
+    });
+    assert.equal(trace(r, "call")[0]!.value, "Enter:repeat");
+  });
+
+  browserIt("captures extra attributes at click time and passes them to reactions", async () => {
+    const page = `<a href="#" id="go" data-action="go" data-value="7" data-focus-target="qty">Go</a><input id="qty">`;
+    const r = await runM(page, {
+      host: { captureAttributes: ["data-value", "data-focus-target"] },
+      onClick: { go: { steps: [{ setValue: { id: "qty", value: "$attr.data-value" } }] } },
+      steps: [{ click: "#go" }, { getElementById: "qty" }],
+    });
+    assert.deepEqual(trace(r, "OnClick")[0]!.attributes, { "data-value": "7", "data-focus-target": "qty" });
+    assert.equal(trace(r, "getElementById")[0]!.value, "7");
+  });
+
+  browserIt("times calls and reports slow calls and main-thread stalls", async () => {
+    const page = `<script>window.app = { busy: function (ms) { var t = Date.now(); while (Date.now() - t < ms) {} return "done"; } };</script>`;
+    const r = await runM(page, { steps: [{ call: "app.busy", args: [400] }, { wait: 120 }] }, { slowMs: 200 });
+    assert.ok(r.performance.calls[0]!.scriptMs >= 350);
+    assert.ok(r.performance.longestStallMs >= 300, JSON.stringify(r.performance.stalls));
+    assert.ok(issueIds(r).includes("run.slowCall"));
+    assert.ok(issueIds(r).includes("run.mainThreadStall"));
+    assert.equal(r.performance.loads[0]!.generation, 1);
+    assert.ok(r.performance.loads[0]!.domContentLoadedMs !== undefined);
+  });
+
+  browserIt("feeds test data by count from a JSON array and from a generator module", async () => {
+    const page = `<script>window.app = { n: function (json) { var d = JSON.parse(json); return d.length + ":" + (d[d.length - 1]._copy || 0); } };</script>`;
+    const dir = join(packageRoot, "fixtures", "host");
+    const r = await runM(page, {
+      data: { rows: [{ a: 1 }, { a: 2 }], gen: join(dir, "rows.mjs") },
+      vars: { count: 5 },
+      steps: [{ call: "app.n", args: [{ $json: "rows", count: "$count" }] }, { call: "app.n", args: [{ $json: "gen", count: 3 }] }],
+    });
+    assert.deepEqual(trace(r, "call").map((c) => c.value), ["5:2", "3:0"]);
+  });
+});
+
+describe("preview", { timeout: 60_000 }, () => {
+  browserIt("reloads the document when the file changes and logs host events", async () => {
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "onec-preview-test-"));
+    const file = join(dir, "p.html");
+    writeFileSync(file, "<p>one</p>");
+    const lines: string[] = [];
+    let finish!: () => void;
+    const until = new Promise<void>((ok) => (finish = ok));
+    const done = runPage({
+      profile: loadProfile(),
+      html: "<p>one</p>",
+      file,
+      settleMs: 0,
+      preview: {
+        headless: true,
+        stdin: false,
+        until,
+        log: (line) => {
+          lines.push(line);
+          if (line.startsWith("Watching")) setTimeout(() => writeFileSync(file, "<p>two</p>"), 100);
+          if (line.includes("DocumentComplete") && lines.some((l) => l.startsWith("File changed"))) finish();
+        },
+      },
+    });
+    const r = await done;
+    assert.equal(r.host.generations, 2, lines.join("\n"));
+    assert.ok(lines.some((l) => l.startsWith("File changed: lint 0 error(s)")));
   });
 });

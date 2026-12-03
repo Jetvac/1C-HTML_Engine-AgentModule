@@ -7,6 +7,7 @@ import type { BrowserContext, Page } from "playwright";
 import { statusOf, type Profile } from "../data.js";
 import { DEFAULT_HOST_CONFIG, parseViewport, stepKind, type HostConfig, type Reaction, type Scenario, type Step } from "./scenario.js";
 import type { StaticServer } from "./server.js";
+import type { TestData } from "./testdata.js";
 
 export type ClickKind = "pointer" | "keyboard" | "script";
 
@@ -20,10 +21,28 @@ export interface ClickData {
   href: string | null;
   anchor: { id: string | null; className: string; text: string } | null;
   element: { tag: string; id: string | null };
+  /** host.captureAttributes read at click time. */
+  attributes: Record<string, string | null> | null;
   docId: string;
   seq: number;
   /** A page listener called preventDefault() (only reported for clicks the host didn't cancel itself). */
   defaultPreventedByPage: boolean;
+}
+
+interface StallMessage {
+  stall: number;
+  docId: string;
+}
+
+/** Timings collected during a run. All of them are from the emulator's engine, not from 1C. */
+export interface PerformanceData {
+  note: string;
+  slowMs: number;
+  loads: { generation: number; domContentLoadedMs?: number; loadMs?: number }[];
+  calls: { generation: number; name: string; scriptMs: number; layoutMs: number; hostMs: number }[];
+  steps: { index: number; kind: string; ms: number }[];
+  stalls: { t: number; generation: number; ms: number; during: string }[];
+  longestStallMs: number;
 }
 
 interface LifecycleMessage {
@@ -74,6 +93,13 @@ const CLICK_CAPTURE = String.raw`function (cfg) {
     if (name === "load") { try { Object.defineProperty(window, cfg.loadedGlobal, { value: true, configurable: true }); } catch (e) {} }
     if (typeof window[cfg.binding] === "function") window[cfg.binding]({ lifecycle: name, docId: docId });
   }
+  // Main-thread stalls: a 50 ms interval that fires late means the page was busy (script, layout) that long.
+  var tick = 50, last = performance.now();
+  setInterval(function () {
+    var n = performance.now(), gap = n - last - tick;
+    last = n;
+    if (gap >= cfg.stallMs && typeof window[cfg.binding] === "function") window[cfg.binding]({ stall: Math.round(gap), docId: docId });
+  }, tick);
   document.addEventListener("DOMContentLoaded", function () { lifecycle("domcontentloaded"); });
   window.addEventListener("load", function () { lifecycle("load"); });
   document.addEventListener("click", function (e) {
@@ -93,8 +119,15 @@ const CLICK_CAPTURE = String.raw`function (cfg) {
       action: action, payload: a ? a.getAttribute("data-payload") : null, href: a ? a.getAttribute("href") : null,
       anchor: a ? { id: a.id || null, className: a.className || "", text: (a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) } : null,
       element: { tag: t.tagName.toLowerCase(), id: t.id || null },
+      attributes: null,
       docId: docId, seq: ++seq, defaultPreventedByPage: false
     };
+    if (cfg.captureAttributes.length) {
+      // Read when the click is dispatched (capture phase), from the anchor, or the clicked element if there is none.
+      var src = a || t, attrs = {};
+      for (var k = 0; k < cfg.captureAttributes.length; k++) attrs[cfg.captureAttributes[k]] = src.getAttribute(cfg.captureAttributes[k]);
+      data.attributes = attrs;
+    }
     // Report at once, so a click isn't lost if the document is replaced right after it. Whether page
     // listeners cancelled the event is only known after dispatch, so it follows in a second message.
     if (typeof window[cfg.binding] !== "function") return;
@@ -121,10 +154,16 @@ const CALL_PAGE_FUNCTION = String.raw`function (req) {
   var fn = owner == null ? undefined : owner[parts[parts.length - 1]];
   if (typeof fn !== "function") return { outcome: "missing-function" };
   try {
+    var t0 = performance.now();
     var value = fn.apply(owner, req.args.map(revive));
+    var t1 = performance.now();
+    // Force style and layout now, so the cost of what the call changed is measured with it.
+    if (document.body) void document.body.offsetHeight;
+    var t2 = performance.now();
     var type = value === null ? "null" : typeof value;
     var primitive = value === null || type === "undefined" || type === "string" || type === "number" || type === "boolean";
-    return { outcome: "ok", resultType: type, value: primitive ? (value === undefined ? null : value) : String(value), primitive: primitive };
+    return { outcome: "ok", resultType: type, value: primitive ? (value === undefined ? null : value) : String(value), primitive: primitive,
+      scriptMs: Math.round((t1 - t0) * 10) / 10, layoutMs: Math.round((t2 - t1) * 10) / 10 };
   } catch (e) {
     return { outcome: "page-exception", message: String(e && e.message || e) };
   }
@@ -166,6 +205,12 @@ export interface MockHostOptions {
   templatePath?: string;
   url?: string;
   started?: number;
+  /** Calls and main-thread stalls at or above this many ms are reported as slow. Default 300. */
+  slowMs?: number;
+  /** Resolves {"$json"/"$data": name, count} in steps. */
+  data?: TestData;
+  /** Called for every trace entry and new issue (live preview log). */
+  onEvent?: (e: { kind: "trace"; entry: TraceEntry } | { kind: "issue"; issue: HostIssue }) => void;
 }
 
 export class MockHost {
@@ -188,6 +233,9 @@ export class MockHost {
   private readonly captureScript: string;
   /** Values kept by steps with "as" (and the scenario's initial "vars"). */
   readonly vars: Record<string, unknown>;
+  readonly perf: PerformanceData;
+  private loadStarted = 0;
+  private currentStep = "load";
 
   private constructor(opts: MockHostOptions) {
     this.opts = opts;
@@ -205,15 +253,24 @@ export class MockHost {
     if (decided(FEATURE_FOR_KIND.script)) this.fromProfile.push("scriptClicks");
     if (decided(FEATURE_FOR_KIND.keyboard) || decided(FEATURE_FOR_KIND.nested)) this.fromProfile.push("unprovenClicks");
     this.vars = { ...(opts.scenario?.vars ?? {}) };
-    const cfg = JSON.stringify({ binding: BINDING, docIdGlobal: DOC_ID, loadedGlobal: LOADED, handled: this.config.handledActions, policy: this.policy });
+    this.perf = {
+      note: "Timings come from Playwright WebKit on this machine. 1C's V8WebKit is an older engine and usually slower: compare sizes and versions, don't read these as 1C numbers.",
+      slowMs: opts.slowMs ?? 300,
+      loads: [],
+      calls: [],
+      steps: [],
+      stalls: [],
+      longestStallMs: 0,
+    };
+    const cfg = JSON.stringify({ binding: BINDING, docIdGlobal: DOC_ID, loadedGlobal: LOADED, stallMs: 50, captureAttributes: this.config.captureAttributes, handled: this.config.handledActions, policy: this.policy });
     this.captureScript = `(${CLICK_CAPTURE})(${cfg});`;
   }
 
   /** Install click capture and listeners. Call before the first load. */
   static async attach(opts: MockHostOptions): Promise<MockHost> {
     const host = new MockHost(opts);
-    await opts.context.exposeBinding(BINDING, (_source, data: ClickData | ClickUpdate | LifecycleMessage) =>
-      "lifecycle" in data ? host.record(data.lifecycle, { docId: data.docId }) : "update" in data ? host.onClickUpdate(data) : host.onClick(data),
+    await opts.context.exposeBinding(BINDING, (_source, data: ClickData | ClickUpdate | LifecycleMessage | StallMessage) =>
+      "stall" in data ? host.onStall(data) : "lifecycle" in data ? host.onLifecycle(data) : "update" in data ? host.onClickUpdate(data) : host.onClick(data),
     );
     await opts.context.addInitScript({ content: host.captureScript });
     opts.page.on("framenavigated", (frame) => {
@@ -232,11 +289,15 @@ export class MockHost {
   }
 
   record(type: string, data: Record<string, unknown>): void {
-    this.trace.push({ t: this.now(), generation: this.generation, ...data, type });
+    const entry = { t: this.now(), generation: this.generation, ...data, type };
+    this.trace.push(entry);
+    this.opts.onEvent?.({ kind: "trace", entry });
   }
 
   issue(id: string, severity: HostIssue["severity"], message: string): void {
-    if (!this.issues.some((i) => i.id === id && i.message === message)) this.issues.push({ id, severity, message });
+    if (this.issues.some((i) => i.id === id && i.message === message)) return;
+    this.issues.push({ id, severity, message });
+    this.opts.onEvent?.({ kind: "issue", issue: { id, severity, message } });
   }
 
   /**
@@ -245,6 +306,8 @@ export class MockHost {
    */
   async load(html: string | undefined): Promise<void> {
     this.generation++;
+    this.loadStarted = Date.now();
+    this.perf.loads.push({ generation: this.generation });
     this.loading = true;
     const { mode } = this.opts;
     this.record(this.generation === 1 ? "load-document" : "replace-document", { mode, replace: this.generation === 1 ? undefined : this.config.replace });
@@ -293,6 +356,21 @@ export class MockHost {
     // No idle() here: load() also runs inside reactions (replaceDocument), where waiting on the queue would deadlock.
   }
 
+  private onLifecycle(m: LifecycleMessage): void {
+    this.record(m.lifecycle, { docId: m.docId });
+    const entry = this.perf.loads.find((l) => l.generation === this.generation);
+    if (entry) entry[m.lifecycle === "load" ? "loadMs" : "domContentLoadedMs"] = Date.now() - this.loadStarted;
+  }
+
+  private onStall(m: StallMessage): void {
+    const stall = { t: this.now(), generation: this.docIds.get(m.docId) ?? this.generation, ms: m.stall, during: this.currentStep };
+    this.perf.stalls.push(stall);
+    this.perf.longestStallMs = Math.max(this.perf.longestStallMs, m.stall);
+    this.record("stall", { ms: m.stall, during: this.currentStep });
+    if (m.stall >= this.perf.slowMs)
+      this.issue("run.mainThreadStall", "warning", `The page's main thread was busy for ${m.stall} ms during ${this.currentStep} (generation ${stall.generation}); the field can't react to input meanwhile.`);
+  }
+
   private onClickUpdate(u: ClickUpdate): void {
     const click = this.clicks.find((c) => c.docId === u.docId && c.seq === u.seq);
     if (click) click.defaultPreventedByPage = u.defaultPreventedByPage;
@@ -320,13 +398,14 @@ export class MockHost {
       !data.handled && !!data.href && !/^javascript:/i.test(data.href) && this.opts.profile.host?.unhandledLinkNavigation === "replaces-document";
     if (navigatesAway) this.loseDocument(data);
     if (!data.delivered) return;
-    this.record("OnClick", { action: data.action, href: data.href, standardProcessing: !data.handled });
+    this.record("OnClick", { action: data.action, href: data.href, standardProcessing: !data.handled, ...(data.attributes ? { attributes: data.attributes } : {}) });
     if (data.action && !data.handled) {
       this.issue("run.unhandledAction", "warning", `OnClick got data-action="${data.action}", but the host doesn't handle it, so standard navigation to ${data.href ?? "(no href)"} goes ahead.`);
     }
     if (!data.handled || !data.action) return;
     const reaction = this.opts.scenario?.onClick?.[data.action] ?? this.opts.scenario?.onClick?.["*"];
-    if (reaction) this.enqueue(reaction, `onClick ${data.action}`, { $action: data.action, $payload: data.payload ?? "", $href: data.href ?? "" }, gen);
+    const attrVars = Object.fromEntries(Object.entries(data.attributes ?? {}).map(([k, v]) => [`$attr.${k}`, v ?? ""]));
+    if (reaction) this.enqueue(reaction, `onClick ${data.action}`, { $action: data.action, $payload: data.payload ?? "", $href: data.href ?? "", ...attrVars }, gen);
   }
 
   /**
@@ -365,7 +444,13 @@ export class MockHost {
           this.issue("run.staleReaction", "info", `${label} came from document generation ${sourceGeneration} and ran after the document was replaced (now ${this.generation}). The page and host must ignore stale responses.`);
         }
         this.record("reaction-start", { label });
-        for (const step of reaction.steps) await this.runStep(step, label, vars);
+        const outer = this.currentStep;
+        this.currentStep = label;
+        try {
+          for (const step of reaction.steps) await this.runStep(step, label, vars);
+        } finally {
+          this.currentStep = outer;
+        }
         this.record("reaction-end", { label });
       })
       .catch((err) => {
@@ -387,10 +472,15 @@ export class MockHost {
   }
 
   async runSteps(steps: Step[], label = "steps"): Promise<void> {
-    for (const step of steps) {
+    for (const [index, step] of steps.entries()) {
+      const kind = stepKind(step);
+      this.currentStep = `step ${index + 1} (${kind})`;
+      const t0 = Date.now();
       await this.runStep(step, label);
       if (!step.async) await this.idle();
+      this.perf.steps.push({ index: index + 1, kind, ms: Date.now() - t0 });
     }
+    this.currentStep = "after the steps";
   }
 
   private async trackFocus(): Promise<void> {
@@ -410,15 +500,27 @@ export class MockHost {
 
   async runStep(original: Step, label = "steps", eventVars: Record<string, unknown> = {}): Promise<unknown> {
     const refs: Record<string, unknown> = { ...Object.fromEntries(Object.entries(this.vars).map(([k, v]) => ["$" + k, v])), ...eventVars };
-    const step = substitute(original, refs) as Step;
+    let step = substitute(original, refs) as Step;
+    if (this.opts.data) step = (await this.opts.data.resolve(step)) as Step;
     const kind = stepKind(step);
     const s = step as Record<string, any>;
     const page = this.page;
-    this.record("step", { source: label, step });
+    this.record("step", { source: label, step: original });
     let result: unknown;
     switch (kind) {
       case "click":
         await page.click(s.click);
+        break;
+      case "keyDown":
+        // A second keyDown of a key that is still down sends an auto-repeat keydown (event.repeat = true).
+        if (s.on) {
+          await page.focus(s.on);
+          await this.checkFocus(s.on, "keyDown " + s.keyDown);
+        }
+        await page.keyboard.down(s.keyDown);
+        break;
+      case "keyUp":
+        await page.keyboard.up(s.keyUp);
         break;
       case "press":
         if (s.on) {
@@ -526,11 +628,19 @@ export class MockHost {
       | { outcome: "missing-function" }
       | { outcome: "page-exception"; message: string }
       | { outcome: "host-error"; message: string };
+    const callStarted = Date.now();
     const out: CallOutcome = await this.page
       .evaluate(`(${CALL_PAGE_FUNCTION})(${JSON.stringify({ name, args: reviveArgs(args) })})`)
       .then((r) => r as CallOutcome)
       .catch((e: Error) => ({ outcome: "host-error" as const, message: e.message }));
-    this.record("call", { name, args, ...out });
+    this.record("call", { name, args: shorten(args), ...out });
+    if (out.outcome === "ok") {
+      const scriptMs = (out as { scriptMs?: number }).scriptMs ?? 0;
+      const layoutMs = (out as { layoutMs?: number }).layoutMs ?? 0;
+      this.perf.calls.push({ generation: this.generation, name, scriptMs, layoutMs, hostMs: Date.now() - callStarted });
+      if (scriptMs + layoutMs >= this.perf.slowMs)
+        this.issue("run.slowCall", "warning", `${name}() took ${Math.round(scriptMs)} ms of script and ${Math.round(layoutMs)} ms of layout in generation ${this.generation}.`);
+    }
     if (out.outcome === "missing-function") this.issue("run.callMissingFunction", "error", `Host called ${name}(), but the page has no such function in generation ${this.generation}.`);
     if (out.outcome === "page-exception") this.issue("run.callException", "error", `Host call ${name}() threw: ${out.message}`);
     if (out.outcome === "ok" && !out.primitive)
@@ -621,6 +731,14 @@ export class MockHost {
       ],
     };
   }
+}
+
+/** Keep big test-data arguments out of the trace. */
+function shorten(value: unknown): unknown {
+  if (typeof value === "string" && value.length > 300) return `<string, ${value.length} chars: ${value.slice(0, 80)}…>`;
+  if (Array.isArray(value)) return value.length > 50 ? `<array, ${value.length} items>` : value.map(shorten);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shorten(v)]));
+  return value;
 }
 
 function substitute(value: unknown, vars: Record<string, unknown>): unknown {

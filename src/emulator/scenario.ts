@@ -1,6 +1,7 @@
 // Scenario format for the mock 1C host: what the "user" does and how the "BSL handler" reacts.
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import type { DataSource } from "./testdata.js";
 
 /** How the mock host behaves. Everything here is an assumption about the real host unless a profile measured it. */
 export interface HostConfig {
@@ -25,6 +26,11 @@ export interface HostConfig {
    * "document-write": document.open/write into the same window (globals survive). Which one matches 1C is not measured.
    */
   replace: "navigate" | "document-write";
+  /**
+   * Extra attributes to read from the clicked anchor (or element) when the click happens, e.g. data-value.
+   * They appear in the trace and as "$attr.<name>" in onClick reaction steps. data-action and data-payload are always read.
+   */
+  captureAttributes: string[];
 }
 
 export const DEFAULT_HOST_CONFIG: HostConfig = {
@@ -34,6 +40,7 @@ export const DEFAULT_HOST_CONFIG: HostConfig = {
   scriptClicks: "drop",
   unprovenClicks: "deliver",
   replace: "navigate",
+  captureAttributes: [],
 };
 
 /**
@@ -52,6 +59,8 @@ export type Step = StepAction & { async?: boolean; as?: string };
 export type StepAction =
   | { click: string }
   | { press: string; on?: string }
+  | { keyDown: string; on?: string }
+  | { keyUp: string }
   | { type: string; into: string }
   | { fill: string; into: string }
   | { scroll: string; top?: number; left?: number }
@@ -71,7 +80,7 @@ export type StepAction =
   | { resize: string | { width: number; height?: number } };
 
 export const STEP_KINDS = [
-  "click", "press", "type", "fill", "focus", "scroll", "scriptClick", "dispatchClick",
+  "click", "press", "keyDown", "keyUp", "type", "fill", "focus", "scroll", "scriptClick", "dispatchClick",
   "call", "getElementById", "setInnerHTML", "setValue", "setClassName", "setStyleDisplay", "replaceDocument",
   "wait", "snapshot", "screenshot", "resize",
 ] as const;
@@ -94,6 +103,8 @@ export interface Scenario {
   onClick?: Record<string, Reaction>;
   /** Initial values for "$name" references; steps with "as" overwrite them. */
   vars?: Record<string, unknown>;
+  /** Test data sources: a JSON file, a module exporting (count) => data, or an inline value. See testdata.ts. */
+  data?: Record<string, DataSource>;
   /** What the user does after the first document is ready. */
   steps?: Step[];
 }
@@ -120,7 +131,7 @@ function checkSteps(steps: unknown, where: string): void {
 export function normalizeScenario(raw: unknown, baseDir = process.cwd()): Scenario {
   if (!raw || typeof raw !== "object") throw new Error("Scenario must be a JSON object");
   const s = raw as Scenario;
-  const allowed = new Set(["host", "onDocumentComplete", "onClick", "steps", "vars", "$schema", "description"]);
+  const allowed = new Set(["host", "onDocumentComplete", "onClick", "steps", "vars", "data", "$schema", "description"]);
   for (const k of Object.keys(s)) if (!allowed.has(k)) throw new Error(`Unknown scenario key "${k}"`);
   if (s.host) {
     const h = s.host;
@@ -133,6 +144,8 @@ export function normalizeScenario(raw: unknown, baseDir = process.cwd()): Scenar
     oneOf("scriptClicks", ["deliver", "drop"]);
     oneOf("unprovenClicks", ["deliver", "drop"]);
     oneOf("replace", ["navigate", "document-write"]);
+    if (h.captureAttributes !== undefined && !(Array.isArray(h.captureAttributes) && h.captureAttributes.every((a) => typeof a === "string")))
+      throw new Error("host.captureAttributes must be an array of attribute names");
     if (h.handledActions !== undefined && h.handledActions !== "*" && !Array.isArray(h.handledActions))
       throw new Error('host.handledActions must be "*" or an array of action names');
   }
@@ -150,6 +163,7 @@ export function normalizeScenario(raw: unknown, baseDir = process.cwd()): Scenar
   return {
     host: s.host,
     vars: s.vars,
+    data: s.data && Object.fromEntries(Object.entries(s.data).map(([k, v]) => [k, typeof v === "string" ? resolve(baseDir, v) : v])),
     steps: fix(s.steps),
     onDocumentComplete: s.onDocumentComplete && { ...s.onDocumentComplete, steps: fix(s.onDocumentComplete.steps)! },
     onClick: s.onClick && Object.fromEntries(Object.entries(s.onClick).map(([k, r]) => [k, { ...r, steps: fix(r.steps)! }])),

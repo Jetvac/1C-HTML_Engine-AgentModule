@@ -9,10 +9,12 @@ import { Linter, type LintInput } from "./lint/index.js";
 
 const USAGE = `Usage:
   onec-html lint <file...|-> [--profile <id|path.json>] [--format text|json] [--fail-on error|warning|never] [--kind html|css|js]
-  onec-html run <file|-> [--profile <id|path.json>] [--viewport 480x700] [--mode generated|template] [--raw] [--screenshot out.png] [--full-page]
+  onec-html run <file|-> [--profile <id|path.json>] [--viewport 480x700] [--slow-ms 300] [--mode generated|template] [--raw] [--screenshot out.png] [--full-page]
                          [--scenario s.json] [--browser webkit|chromium] [--settle <ms>] [--allow-network]
                          [--format text|json] [--fail-on ...]
+                         [--data name=rows.json|gen.mjs ...] [--var name=value ...] [--sweep count=100,1000,10000]
   onec-html run --url <url> [same options]
+  onec-html preview <file> [same options as run] [--no-watch]
   onec-html probe build [--platform <1cv8.exe>] [--out build/probe] [--sources-only]
   onec-html probe run [--manual] [--platform <1cv8.exe>] [--out build/probe]
   onec-html probe import <report.json...> [--id <profile-id>] [--dry-run]
@@ -32,6 +34,14 @@ run   Loads the page in Playwright WebKit with the profile's simulations (storag
       and runs the --scenario: user steps (click, press, type, ...) and BSL-like reactions
       (call page functions, patch nodes, replace the document). See docs/scenarios.md.
       Needs a browser once: onec-html install-browser
+
+      --data/--var feed a scenario test data and values; --sweep reruns it per value and compares timings.
+      The report has a performance section: load, call (script + layout) and step times, main-thread stalls.
+
+preview
+      Opens the page in a visible WebKit window with the same simulations and mock host, for a person to
+      look at and click. Host events print as they happen; saving the file replaces the document.
+      Close the window, press Ctrl+C, or type q and Enter to get the report.
 
 probe Builds and runs the 1C probe (an external data processor hosting a self-checking page) and imports
       its report as profiles. Needs 1C:Enterprise on this machine for build/run. See docs/probe.md.
@@ -70,6 +80,11 @@ async function main(argv: string[]): Promise<number> {
       "allow-network": { type: "boolean" },
       scenario: { type: "string" },
       viewport: { type: "string" },
+      "slow-ms": { type: "string" },
+      data: { type: "string", multiple: true },
+      var: { type: "string", multiple: true },
+      sweep: { type: "string" },
+      "no-watch": { type: "boolean" },
       out: { type: "string" },
       platform: { type: "string" },
       "sources-only": { type: "boolean" },
@@ -101,7 +116,7 @@ async function main(argv: string[]): Promise<number> {
     return failed(report.summary, failOn) ? 1 : 0;
   }
 
-  if (command === "run") {
+  if (command === "run" || command === "preview") {
     const mode = values.mode ?? (values.url ? "url" : "generated");
     if (!["generated", "template", "url"].includes(mode)) throw new UsageError(`Unknown --mode ${mode}`);
     if (mode === "url" && !values.url) throw new UsageError("--mode url needs --url");
@@ -113,10 +128,11 @@ async function main(argv: string[]): Promise<number> {
     const file = rest[0];
     const html = mode === "url" ? undefined : file === "-" ? readFileSync(0, "utf8") : readFileSync(file!, "utf8");
 
-    const { runPage } = await import("./emulator/index.js");
+    const { runPage, runSweep, formatSweepText } = await import("./emulator/index.js");
     const { loadScenario } = await import("./emulator/scenario.js");
+    const { parseDataOption, parseVarOption } = await import("./emulator/testdata.js");
     const scenario = values.scenario ? loadScenario(values.scenario) : undefined;
-    const report = await runPage({
+    const runOptions: Parameters<typeof runPage>[0] = {
       profile: loadProfile(values.profile),
       html,
       file: mode === "url" ? undefined : file === "-" ? "<stdin>" : file,
@@ -130,7 +146,25 @@ async function main(argv: string[]): Promise<number> {
       allowNetwork: values["allow-network"],
       scenario,
       viewport: values.viewport,
-    });
+      slowMs: values["slow-ms"] !== undefined ? Number(values["slow-ms"]) : undefined,
+      data: parseDataOption(values.data),
+      vars: parseVarOption(values.var),
+    };
+    if (command === "preview") {
+      runOptions.preview = { log: (line) => console.error(line), watch: !values["no-watch"] };
+      const report = await runPage(runOptions);
+      console.log(format === "json" ? JSON.stringify(report, null, 2) : formatRunText(report, { color: process.stdout.isTTY }));
+      return 0;
+    }
+    if (values.sweep) {
+      const m = /^([\w.-]+)=(.+)$/.exec(values.sweep);
+      if (!m) throw new UsageError('--sweep needs name=v1,v2,..., e.g. --sweep count=100,1000,10000');
+      const sweepValues = m[2]!.split(",").map((v) => (/^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : v.trim()));
+      const sweep = await runSweep(runOptions, { name: m[1]!, values: sweepValues });
+      console.log(format === "json" ? JSON.stringify(sweep, null, 2) : formatSweepText(sweep));
+      return failed(sweep.summary, failOn) ? 1 : 0;
+    }
+    const report = await runPage(runOptions);
     console.log(format === "json" ? JSON.stringify(report, null, 2) : formatRunText(report, { color: process.stdout.isTTY }));
     return failed(report.summary, failOn) ? 1 : 0;
   }

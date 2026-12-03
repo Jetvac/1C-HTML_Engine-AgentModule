@@ -1,0 +1,17 @@
+{
+  "description": "Expected failure: a data-action the BSL handler does not recognise keeps standard processing. In the measured 8.3.27 profile the field navigates away and the document is lost (run.documentLost); later steps have no page to act on, so this scenario stops after the click.",
+  "host": {
+    "handledActions": [
+      "save",
+      "open"
+    ]
+  },
+  "steps": [
+    {
+      "click": "#unknown"
+    },
+    {
+      "snapshot": "after unhandled click"
+    }
+  ]
+}

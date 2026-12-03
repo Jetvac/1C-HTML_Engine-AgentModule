@@ -5,7 +5,7 @@ import { excerpt, shift, type DetectorEntry, type Guard, type Position, type Sin
 
 interface CssDetectors {
   property: DetectorEntry<Detector & { name: string; context?: string }>[];
-  value: DetectorEntry<Detector & { property: string; value: string; selectorMatches?: string; unlessSiblingMatches?: string }>[];
+  value: DetectorEntry<Detector & { property: string; value: string; selectorMatches?: string; unlessSiblingMatches?: string; requireSiblingMatches?: string }>[];
   contains: DetectorEntry<Detector & { value: string }>[];
   atrule: DetectorEntry<Detector & { name: string; contains?: string }>[];
 }
@@ -94,6 +94,7 @@ export function analyzeCss(source: string, base: Position, detectors: CssDetecto
       if (prop !== detector.property || value !== detector.value) continue;
       if (detector.selectorMatches && !new RegExp(detector.selectorMatches, "i").test(selectorOf(decl, inlineSelector ?? ""))) continue;
       if (detector.unlessSiblingMatches && siblingSetsSameValue(decl, new RegExp(detector.unlessSiblingMatches, "i"), detector.property, detector.value)) continue;
+      if (detector.requireSiblingMatches && !siblingSetsSameValue(decl, new RegExp(detector.requireSiblingMatches, "i"), detector.property, detector.value)) continue;
       hit(feature);
     }
     for (const { feature, detector } of detectors.contains) {

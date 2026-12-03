@@ -39,7 +39,7 @@ describe("mcp server", { timeout: 60_000 }, () => {
 
   it("lists the tools", async () => {
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((t) => t.name).sort(), ["get_rules", "lint_html", "list_profiles", "run_page", "show_profile"]);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ["get_rules", "lint_html", "list_profiles", "preview_page", "run_page", "show_profile"]);
   });
 
   it("lints inline html against the default profile", async () => {
@@ -69,6 +69,21 @@ describe("mcp server", { timeout: 60_000 }, () => {
   it("returns the rules", async () => {
     const r = await call("get_rules");
     assert.match(r.content[0]!.text!, /^# AGENTS\.md/);
+  });
+
+  it("sweeps a data size", async (t) => {
+    const { webkit } = await import("playwright");
+    if (!existsSync(webkit.executablePath())) return t.skip("WebKit not installed");
+    const r = await call("run_page", {
+      html: '<div id="l"></div><script>window.app = { render: function (j) { var d = JSON.parse(j); document.getElementById("l").textContent = d.length; return String(d.length); } };</script>',
+      data: { rows: [{ a: 1 }] },
+      scenario: { onDocumentComplete: { steps: [{ call: "app.render", args: [{ $json: "rows", count: "$count" }] }] } },
+      sweep: { name: "count", values: [10, 100] },
+    });
+    assert.equal(r.isError, undefined, r.content[0]!.text);
+    const sweep = r.json();
+    assert.deepEqual(sweep.runs.map((x: { value: number }) => x.value), [10, 100]);
+    assert.equal(sweep.tool.command, "run --sweep");
   });
 
   it("runs a page and attaches a screenshot", async (t) => {

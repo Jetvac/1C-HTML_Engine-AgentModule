@@ -5,9 +5,13 @@ import type { Browser, ConsoleMessage, Route } from "playwright";
 import type { Profile } from "../data.js";
 import { Linter, type LintReport } from "../lint/index.js";
 import { fillPlaceholders } from "../lint/placeholders.js";
-import { MockHost } from "./host.js";
+import { watch } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { describe as describeEntry } from "./format.js";
+import { MockHost, type PerformanceData } from "./host.js";
 import { parseViewport, type Scenario } from "./scenario.js";
 import { serveDirectory, type StaticServer } from "./server.js";
+import { TestData, type DataSource } from "./testdata.js";
 import { EVENTS_GLOBAL, planSimulation, type AppliedSimulation } from "./simulation.js";
 
 export type LoadMode = "generated" | "template" | "url";
@@ -47,6 +51,26 @@ export interface RunOptions {
   scenario?: Scenario;
   /** Field size: "480x700", "480" or {width, height}. Default 641x759. */
   viewport?: string | { width: number; height?: number };
+  /** Calls and main-thread stalls at or above this are reported as slow. Default 300 ms. */
+  slowMs?: number;
+  /** Extra test-data sources (absolute paths or values), merged over the scenario's "data". */
+  data?: Record<string, DataSource>;
+  /** Values merged over the scenario's "vars". */
+  vars?: Record<string, unknown>;
+  /**
+   * Live preview: open a visible browser window, log host events as they happen, reload the page when
+   * the file changes, and finish when the window is closed (or on Ctrl+C).
+   */
+  preview?: {
+    log: (line: string) => void;
+    watch?: boolean;
+    /** Ends the preview when it resolves (tests, tools). */
+    until?: Promise<unknown>;
+    /** Keep the window hidden (tests). */
+    headless?: boolean;
+    /** Listen for q + Enter on stdin to finish (default true). */
+    stdin?: boolean;
+  };
 }
 
 export interface RunIssue {
@@ -79,15 +103,17 @@ export interface RunReport {
   issues: RunIssue[];
   /** Mock 1C host: configuration, assumptions, click counts and the ordered trace. */
   host: Record<string, unknown> & { trace: unknown[] };
+  /** Load, call and step timings and main-thread stalls (emulator timings, not 1C's). */
+  performance: PerformanceData;
   lint?: Pick<LintReport, "summary"> & { findings: { featureId: string; severity: string; status: string }[] };
   screenshot?: string;
   summary: { errors: number; warnings: number; infos: number };
 }
 
-async function launch(engine: Engine): Promise<Browser> {
+async function launch(engine: Engine, headed = false): Promise<Browser> {
   const pw = await import("playwright");
   try {
-    return await pw[engine].launch();
+    return await pw[engine].launch({ headless: !headed });
   } catch (err) {
     const msg = (err as Error).message;
     if (/Executable doesn't exist|browserType\.launch/i.test(msg) && /install/i.test(msg))
@@ -112,7 +138,7 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
   const plan = options.raw ? { script: "", applied: [], notSimulated: [] } : planSimulation(profile);
 
   let server: StaticServer | undefined;
-  const browser = await launch(engine);
+  const browser = await launch(engine, !!options.preview && !options.preview.headless);
   try {
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
     if (plan.script) await context.addInitScript({ content: plan.script });
@@ -155,7 +181,17 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
     const started = Date.now();
     let domContentLoadedMs: number | null = null;
     page.once("domcontentloaded", () => (domContentLoadedMs = Date.now() - started));
-    const host = await MockHost.attach({ context, page, profile, scenario: options.scenario, mode, server, templatePath, url: options.url, started });
+    const scenario = options.scenario || options.vars ? { ...options.scenario, vars: { ...options.scenario?.vars, ...options.vars } } : undefined;
+    const sources = { ...options.scenario?.data, ...options.data };
+    // Always present, so a $json reference without a matching source fails with a clear message.
+    const data = await TestData.load(sources);
+    const log = options.preview?.log;
+    const LIVE = new Set(["replace-document", "DocumentComplete", "OnClick", "call", "set", "stall", "document-lost"]);
+    const onEvent: Parameters<typeof MockHost.attach>[0]["onEvent"] = log
+      ? (e) => (e.kind === "issue" ? log(`${e.issue.severity} ${e.issue.id}  ${e.issue.message}`) : LIVE.has(e.entry.type) && log(`g${e.entry.generation} ${describeEntry(e.entry)}`))
+      : undefined;
+    if (log) page.on("pageerror", (e: Error) => log(`error page script: ${e.message}`));
+    const host = await MockHost.attach({ context, page, profile, scenario, mode, server, templatePath, url: options.url, started, slowMs: options.slowMs, data, onEvent });
     // generated: data: URL (opaque origin, relative assets don't resolve, like a BSL-built string).
     // template: served from 127.0.0.1 so relative assets load. url: navigate to the URL.
     await host.load(pageHtml);
@@ -187,6 +223,7 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
       screenshot = resolve(options.screenshot);
       await page.screenshot({ path: screenshot, fullPage: options.fullPage ?? false });
     }
+    if (options.preview) await previewLoop(page, host, options, browser);
 
     let lintReport: LintReport | undefined;
     // Lint whenever there is source: the run uses it to tell which unsimulated features the page uses.
@@ -216,6 +253,9 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
     for (const e of doc.events)
       if (e.type === "throw-on-access")
         issues.push({ id: "run.simulatedThrow", severity: "info", message: `Page accessed ${String(e.name)} (${String(e.featureId)}); the simulation threw like the target does.` });
+    for (const l of host.perf.loads)
+      if ((l.domContentLoadedMs ?? 0) >= Math.max(1000, host.perf.slowMs))
+        issues.push({ id: "run.slowLoad", severity: "warning", message: `Document generation ${l.generation} took ${l.domContentLoadedMs} ms to DOMContentLoaded in the emulator.` });
     issues.push(...host.issues);
     if (filled?.count) issues.push({ id: "run.templatePlaceholders", severity: "info", message: `${filled.count} template placeholder(s) (${filled.names.slice(0, 8).join(", ")}) were filled with 0 before loading.` });
     // Only for features the page uses (all of them when there is no source to lint, e.g. url mode).
@@ -259,6 +299,7 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
       network: { blocked, failed },
       issues,
       host: { ...host.summary(), trace: host.trace },
+      performance: host.perf,
       ...(lint ? { lint } : {}),
       ...(screenshot ? { screenshot } : {}),
       summary: {
@@ -271,4 +312,152 @@ export async function runPage(options: RunOptions): Promise<RunReport> {
     await browser.close();
     await server?.close();
   }
+}
+
+export interface SweepRun {
+  value: unknown;
+  summary: RunReport["summary"];
+  issues: RunIssue[];
+  pageErrors: number;
+  /** Sum of script + layout time of all page-function calls, ms. */
+  callsMs: number;
+  slowestCall?: { name: string; ms: number };
+  longestStallMs: number;
+  domContentLoadedMs?: number;
+  /** Wall time of all scenario steps, including simulated server delays, ms. */
+  stepsMs: number;
+  screenshot?: string;
+}
+
+export interface SweepReport {
+  tool: { name: "onec-html"; command: "run --sweep" };
+  evidence: "simulated";
+  profile: RunReport["profile"];
+  sweep: { name: string; values: unknown[] };
+  runs: SweepRun[];
+  scaling?: { metric: "callsMs"; perItemFirst: number; perItemLast: number; ratio: number; verdict: string };
+  issues: RunIssue[];
+  summary: RunReport["summary"];
+}
+
+/**
+ * Run the same page and scenario once per value of one variable (usually a data size used as
+ * {"$json": "rows", "count": "$count"}), and compare the timings. Screenshots get the value in their name.
+ */
+export async function runSweep(options: RunOptions, sweep: { name: string; values: unknown[] }): Promise<SweepReport> {
+  if (!sweep.values.length) throw new Error("--sweep needs at least one value");
+  const runs: SweepRun[] = [];
+  for (const value of sweep.values) {
+    const screenshot = options.screenshot?.replace(/(\.png)?$/i, `-${sweep.name}-${String(value)}.png`);
+    const r = await runPage({ ...options, vars: { ...options.vars, [sweep.name]: value }, screenshot });
+    const p = r.performance;
+    const slowest = [...p.calls].sort((a, b) => b.scriptMs + b.layoutMs - (a.scriptMs + a.layoutMs))[0];
+    runs.push({
+      value,
+      summary: r.summary,
+      issues: r.issues.filter((i) => i.severity !== "info"),
+      pageErrors: r.pageErrors.length,
+      callsMs: Math.round(p.calls.reduce((s, c) => s + c.scriptMs + c.layoutMs, 0) * 10) / 10,
+      ...(slowest ? { slowestCall: { name: slowest.name, ms: Math.round((slowest.scriptMs + slowest.layoutMs) * 10) / 10 } } : {}),
+      longestStallMs: p.longestStallMs,
+      domContentLoadedMs: p.loads[0]?.domContentLoadedMs,
+      stepsMs: p.steps.reduce((s, x) => s + x.ms, 0),
+      ...(r.screenshot ? { screenshot: r.screenshot } : {}),
+    });
+  }
+
+  const issues: RunIssue[] = [];
+  let scaling: SweepReport["scaling"];
+  const numeric = runs.filter((r) => typeof r.value === "number" && (r.value as number) > 0);
+  if (numeric.length >= 2) {
+    const first = numeric[0]!, last = numeric[numeric.length - 1]!;
+    if (first.callsMs >= 5 && (last.value as number) > (first.value as number)) {
+      const perItemFirst = first.callsMs / (first.value as number);
+      const perItemLast = last.callsMs / (last.value as number);
+      const ratio = Math.round((perItemLast / perItemFirst) * 100) / 100;
+      const verdict =
+        ratio > 2 ? "superlinear: the cost per item grows with the data size" : ratio < 0.5 ? "sublinear (fixed costs dominate at small sizes)" : "roughly linear";
+      scaling = { metric: "callsMs", perItemFirst: Math.round(perItemFirst * 1000) / 1000, perItemLast: Math.round(perItemLast * 1000) / 1000, ratio, verdict };
+      if (ratio > 2)
+        issues.push({
+          id: "run.superlinear",
+          severity: "warning",
+          message: `Page-function time per item grew ${ratio}x from ${sweep.name}=${String(first.value)} to ${sweep.name}=${String(last.value)} (${first.callsMs} ms → ${last.callsMs} ms). Look for work that repeats per item (layout reads in a loop, innerHTML += in a loop, nested lookups).`,
+        });
+    }
+  }
+  const errors = runs.reduce((s, r) => s + r.summary.errors, 0);
+  const warnings = runs.reduce((s, r) => s + r.summary.warnings, 0) + issues.length;
+  return {
+    tool: { name: "onec-html", command: "run --sweep" },
+    evidence: "simulated",
+    profile: { id: options.profile.id, title: options.profile.title, provenance: options.profile.provenance.kind },
+    sweep,
+    runs,
+    ...(scaling ? { scaling } : {}),
+    issues,
+    summary: { errors, warnings, infos: 0 },
+  };
+}
+
+export function formatSweepText(r: SweepReport): string {
+  const out = [`Sweep (SIMULATED; emulator timings, not 1C's) — profile ${r.profile.id}, ${r.sweep.name} = ${r.sweep.values.join(", ")}`, ""];
+  out.push(["value", "errors", "warnings", "calls ms", "slowest call", "max stall ms", "DOMContentLoaded ms", "steps ms"].join(" | "));
+  for (const x of r.runs)
+    out.push(
+      [String(x.value), x.summary.errors, x.summary.warnings, x.callsMs, x.slowestCall ? `${x.slowestCall.name} ${x.slowestCall.ms}` : "-", x.longestStallMs, x.domContentLoadedMs ?? "-", x.stepsMs].join(" | "),
+    );
+  if (r.scaling) out.push("", `Scaling (calls ms per item): ${r.scaling.perItemFirst} → ${r.scaling.perItemLast}, x${r.scaling.ratio}: ${r.scaling.verdict}.`);
+  for (const run of r.runs) for (const i of run.issues) out.push(`  [${String(run.value)}] ${i.severity} ${i.id}  ${i.message}`);
+  for (const i of r.issues) out.push(`${i.severity} ${i.id}  ${i.message}`);
+  return out.join("\n");
+}
+
+/** Keep the visible preview open: reload on file changes, end when the window closes or on Ctrl+C. */
+async function previewLoop(page: import("playwright").Page, host: MockHost, options: RunOptions, browser: Browser): Promise<void> {
+  const log = options.preview!.log;
+  const file = options.file && !options.file.startsWith("<") ? resolve(options.file) : undefined;
+  log(`Preview open (${options.profile.id}). Interact with the page; host events are listed here.`);
+  log(file && options.preview!.watch !== false ? `Watching ${file}: saving it replaces the document, like a new render from 1C.` : "Not watching a file.");
+  log("Close the window, press Ctrl+C, or type q and Enter to finish.");
+  let timer: NodeJS.Timeout | undefined;
+  let reloading = Promise.resolve();
+  const watcher =
+    file && options.preview!.watch !== false
+      ? watch(file, () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            reloading = reloading.then(async () => {
+              try {
+                const text = await readFile(file, "utf8");
+                const lint = new Linter(options.profile).lint([{ file, text, kind: "html" }]).summary;
+                log(`File changed: lint ${lint.errors} error(s), ${lint.warnings} warning(s). Replacing the document.`);
+                await host.load(fillPlaceholders(text).text);
+                await host.idle();
+              } catch (e) {
+                log(`reload failed: ${(e as Error).message}`);
+              }
+            });
+          }, 200);
+        })
+      : undefined;
+  await new Promise<void>((done) => {
+    page.once("close", () => done());
+    browser.once("disconnected", () => done());
+    process.once("SIGINT", () => done());
+    options.preview!.until?.then(() => done(), () => done());
+    // "q" + Enter on stdin also ends it (handy in terminals that don't pass Ctrl+C, and for scripts).
+    if (options.preview!.stdin !== false && process.stdin.readable) {
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (chunk: string) => {
+        if (/^\s*(q|quit|exit)\s*$/im.test(chunk)) done();
+      });
+      process.stdin.resume();
+    }
+  });
+  if (options.preview!.stdin !== false) process.stdin.pause();
+  watcher?.close();
+  clearTimeout(timer);
+  await reloading;
+  log("Preview closed.");
 }

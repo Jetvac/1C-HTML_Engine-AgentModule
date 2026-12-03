@@ -1,6 +1,6 @@
 // MCP server (stdio): the linter, the emulator and the profiles as tools, so an agent can call them
 // without shelling out. Start with `onec-html mcp`. Nothing here may write to stdout except the transport.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -83,6 +83,8 @@ export function createServer(): McpServer {
         "Loads the page in Playwright WebKit in a 641x759 field (see viewport) with the profile's simulations (storage throws, date inputs become text, missing APIs removed) " +
         "and a mock 1C host. Returns document mode, page errors, console, blocked requests, overflow, the host trace and the lint summary. " +
         "Pass a scenario to click, type, call page functions and replace the document like BSL would (format: docs/scenarios.md). " +
+        "The report's performance section has load, call (script + layout) and step times and main-thread stalls. " +
+        "For load testing, give test data (data) and reference it in the scenario as {\"$json\": \"rows\", \"count\": \"$count\"}; sweep reruns per value and compares timings. " +
         "Results are SIMULATED. Needs `onec-html install-browser` once.",
       inputSchema: {
         html: z.string().optional().describe("Page source text. Use this or path."),
@@ -94,6 +96,10 @@ export function createServer(): McpServer {
         screenshot: z.boolean().optional().describe("Return a PNG of the field viewport."),
         settleMs: z.number().min(0).max(10_000).optional().describe("Extra time after load for timers to settle. Default 250."),
         viewport: z.string().optional().describe('Field size, e.g. "480x700" or "480". Default 641x759. A scenario can also change it mid-run with {"resize": "480x700"}.'),
+        data: z.record(z.string(), z.unknown()).optional().describe("Test data sources by name: a path to a .json file, a path to a .mjs module whose default export is (count) => data, or an inline array/object. Merged over the scenario's data."),
+        vars: z.record(z.string(), z.unknown()).optional().describe('Values for "$name" references in the scenario, merged over its vars.'),
+        sweep: z.object({ name: z.string(), values: z.array(z.union([z.number(), z.string()])).min(1) }).optional().describe('Rerun once per value of one var, e.g. {"name": "count", "values": [100, 1000, 10000]}, and compare timings. Returns a sweep report instead of a run report.'),
+        slowMs: z.number().min(1).optional().describe("Calls and main-thread stalls at or above this are reported as slow. Default 300."),
       },
     },
     async (args) => {
@@ -108,13 +114,60 @@ export function createServer(): McpServer {
         const scenario = args.scenario ? normalizeScenario(args.scenario, baseDir) : undefined;
         if (args.screenshot) tmp = mkdtempSync(join(tmpdir(), "onec-html-"));
         const shot = tmp ? join(tmp, "page.png") : undefined;
-        const report = await runPage({ profile: loadProfile(args.profile), html: text, file, mode, raw: args.raw, settleMs: args.settleMs, screenshot: shot, scenario, viewport: args.viewport });
+        const data = args.data && Object.fromEntries(Object.entries(args.data).map(([k, v]) => [k, typeof v === "string" ? resolve(baseDir, v) : (v as Record<string, unknown>)]));
+        const runOptions = { profile: loadProfile(args.profile), html: text, file, mode, raw: args.raw, settleMs: args.settleMs, scenario, viewport: args.viewport, data, vars: args.vars, slowMs: args.slowMs };
+        if (args.sweep) {
+          const { runSweep } = await import("./emulator/index.js");
+          return json(await runSweep(runOptions, args.sweep));
+        }
+        const report = await runPage({ ...runOptions, screenshot: shot });
         const extra: Content[] = shot ? [{ type: "image", data: readFileSync(shot).toString("base64"), mimeType: "image/png" }] : [];
         return json({ ...report, screenshot: shot ? "(attached)" : undefined }, extra);
       } catch (e) {
         return fail((e as Error).message);
       } finally {
         if (tmp) rmSync(tmp, { recursive: true, force: true });
+      }
+    },
+  );
+
+  server.registerTool(
+    "preview_page",
+    {
+      title: "Show a page to the user",
+      description:
+        "Opens the page in a visible WebKit window on the user's machine, with the same simulations and mock host as run_page, so the person can look at it and click. " +
+        "Returns at once; the window stays open until the user closes it. Saving the file reloads it in the window. Host events go to the returned log file. " +
+        "Use it when the user asks to see the page. Results are SIMULATED.",
+      inputSchema: {
+        path: z.string().describe("Path to the .html file (the window reloads when it changes)."),
+        profile: profileArg,
+        viewport: z.string().optional().describe('Field size, e.g. "480x700". Default 641x759.'),
+        scenarioPath: z.string().optional().describe("Optional scenario file to play first (e.g. to render test data)."),
+        data: z.record(z.string(), z.string()).optional().describe("Test data sources by name: paths to .json or .mjs files."),
+        vars: z.record(z.string(), z.unknown()).optional().describe("Values for $name references."),
+      },
+    },
+    async (args) => {
+      try {
+        const { spawn } = await import("node:child_process");
+        const { openSync } = await import("node:fs");
+        const cli = join(packageRoot, existsSync(join(packageRoot, "dist", "cli.js")) ? join("dist", "cli.js") : join("src", "cli.ts"));
+        const argv = [cli, "preview", resolve(args.path), "--format", "json"];
+        if (args.profile) argv.push("--profile", args.profile);
+        if (args.viewport) argv.push("--viewport", args.viewport);
+        if (args.scenarioPath) argv.push("--scenario", resolve(args.scenarioPath));
+        for (const [k, v] of Object.entries(args.data ?? {})) argv.push("--data", `${k}=${resolve(v)}`);
+        for (const [k, v] of Object.entries(args.vars ?? {})) argv.push("--var", `${k}=${JSON.stringify(v)}`);
+        const dir = mkdtempSync(join(tmpdir(), "onec-html-preview-"));
+        const logFile = join(dir, "preview.log");
+        const fd = openSync(logFile, "a");
+        const execArgv = cli.endsWith(".ts") ? ["--import", "tsx"] : [];
+        const child = spawn(process.execPath, [...execArgv, ...argv], { detached: true, stdio: ["ignore", fd, fd], cwd: packageRoot });
+        child.unref();
+        return json({ opened: true, pid: child.pid, log: logFile, note: "A WebKit window is opening. It reloads when the file is saved. Host events and the final report go to the log file." });
+      } catch (e) {
+        return fail((e as Error).message);
       }
     },
   );

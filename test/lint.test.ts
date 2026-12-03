@@ -105,6 +105,12 @@ describe("detectors", () => {
     assert.ok(!whole.includes("css.table.cellDisplayBlock"));
   });
 
+  it("does not call tbody display:block alone a full-table reflow", () => {
+    const found = ids(lintText("tbody { display: block }", "css"));
+    assert.ok(!found.includes("css.table.fullBlockReflow"));
+    assert.ok(!found.includes("css.table.cellDisplayBlock"));
+  });
+
   it("reads {{PLACEHOLDERS}} as 0 and keeps source positions", () => {
     const r = lintText('<div style="width:{{PERCENT}}%"></div>\n<script>restore({{SCROLL_TOP}}); let x = localStorage;</script>');
     assert.equal(r.diagnostics.filter((d) => d.id === "lint.jsParseError").length, 0);

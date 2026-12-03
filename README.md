@@ -41,7 +41,10 @@ node dist/cli.js run page.html --screenshot page.png
 node dist/cli.js run page.html --mode template      # serve the page's folder so relative assets load
 node dist/cli.js run page.html --raw                # same run without the simulation layer
 node dist/cli.js run page.html --browser chromium   # second baseline (install-browser chromium)
-node dist/cli.js run fixtures/host/bridge.html --scenario fixtures/host/bridge.scenario.json --format text
+node dist/cli.js run fixtures/host/bridge.html --scenario fixtures/host/bridge.scenario.json --format text   # bridge round trip; the missing-function and missing-node issues are deliberate
+node dist/cli.js run fixtures/host/bridge.html --scenario fixtures/host/unhandled-link.scenario.json  # expected failure: run.documentLost
+node dist/cli.js run page.html --scenario s.json --data rows=rows.json --sweep count=100,1000,10000  # timings per data size
+node dist/cli.js preview page.html                  # visible window for a person; reloads when the file is saved
 ```
 
 With `--scenario`, a mock 1C host fires `ДокументСформирован`, turns `data-action` anchor clicks into `OnClick`, and plays user steps and BSL-like reactions: page-function calls, DOM writes and document replacement. It records an ordered trace. See [docs/scenarios.md](docs/scenarios.md).
@@ -61,7 +64,11 @@ This writes measured profiles to `profiles/`. The default profile, `win-x86-8.3.
 
 ## Using it from an agent
 
-**MCP server.** `onec-html mcp` serves the tools `get_rules`, `lint_html`, `run_page` (with an inline screenshot), `list_profiles` and `show_profile` on stdio. For Claude Code:
+**MCP server.** `onec-html mcp` serves these tools on stdio:
+- `get_rules`, `lint_html`
+- `run_page`: inline screenshot, test data and size sweeps, performance timings
+- `preview_page`: opens a visible window for the user
+- `list_profiles`, `show_profile` For Claude Code:
 
 ```
 claude mcp add onec-html -- npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp

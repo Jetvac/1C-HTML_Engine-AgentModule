@@ -41,6 +41,7 @@ The mock host is a **model**. Where the profile has measured how 1C behaves, the
 | `handledActions` | `"*"` or `["save", …]` | Actions the BSL handler recognises. For these it sets `СтандартнаяОбработка = Ложь`, which cancels the link's navigation. Other anchors navigate normally. |
 | `scriptClicks` | `drop`, `deliver` | Whether `element.click()` / `dispatchEvent()` reach OnClick. **Measured in 8.3.27:** they do. The profile decides, and this option is ignored. |
 | `unprovenClicks` | `deliver`, `drop` | Keyboard activation (Enter on a focused link) and clicks on an element nested inside the anchor. **8.3.27:** nested clicks are measured (delivered); keyboard is not measured, so this option still decides it. |
+| `captureAttributes` | `[]` or `["data-value", "data-focus-target"]` | Extra attributes read from the clicked anchor (or the clicked element when there is no anchor) at click time. They appear on the `OnClick` trace entry and as `"$attr.data-value"` in `onClick` reaction steps. `data-action` and `data-payload` are always read. |
 | `replace` | `navigate`, `document-write` | How a document replacement happens. `navigate` gives a fresh document and window, so page globals are gone. `document-write` writes into the same window. **Measured in 8.3.27:** `navigate`. |
 
 The profile overrides these options:
@@ -57,6 +58,7 @@ Each step is an object with exactly one action key.
 | --- | --- | --- |
 | `{"click": "#sel"}` | user | Real mouse click (trusted event). |
 | `{"press": "Enter", "on": "#sel"}` | user | Focuses `#sel` (if given), then presses the key. If `#sel` can't take focus (e.g. an `<a>` without `href`), the key goes to the document and the run warns `run.focusNotApplied`. |
+| `{"keyDown": "Enter", "on": "#sel"}`, `{"keyUp": "Enter"}` | user | Press and release separately, e.g. to hold Enter across a document replacement. A second `keyDown` of a key that is still down sends an auto-repeat `keydown` (`event.repeat` true), which is how a held key reaches the new document. |
 | `{"type": "text", "into": "#sel"}` | user | Focuses the field and types character by character **at the caret**, without clearing it. WebKit puts the caret at the start of a field focused this way. Use `fill` to replace the value. |
 | `{"fill": "text", "into": "#sel"}` | user | Replaces the field's value and fires `input`, like a user selecting all and typing. |
 | `{"focus": "#sel"}` | user | Focuses an element (warns if it can't take focus). |
@@ -84,6 +86,37 @@ Add `"as": "name"` to any step to keep its result: a `call` keeps the returned v
 
 Reactions run with the values current at the time they run.
 
+### Test data: `data`, `$json`, `--sweep`
+
+The module doesn't generate data. You bring it, and the scenario passes it to the page at the size you ask for:
+
+```json
+{
+  "data": { "rows": "rows.json", "big": "make-rows.mjs" },
+  "vars": { "count": 1000 },
+  "onDocumentComplete": { "steps": [ { "call": "app.render", "args": [ { "$json": "rows", "count": "$count" } ] } ] }
+}
+```
+
+- **Sources:** a `.json` file, a `.mjs` module whose default export is `(count) => data`, or an inline array or object. Paths resolve against the scenario file. `--data name=path` (CLI) or `data` (MCP) adds or overrides sources.
+- **References:**
+  - `{"$json": "rows", "count": n}` becomes a JSON **string**, which is what BSL passes over the bridge.
+  - `{"$data": …}` passes the value itself.
+  - With `count`, an array source is cut or repeated to `n` items (repeats get a `_copy` field), and a module is called with `n`.
+- **Sweep:** `--var count=5000` sets one size. `--sweep count=100,1000,10000` runs the whole scenario once per value and prints a table of timings per size. If page-function time per item grows more than 2× between the smallest and largest size, it adds `run.superlinear`: something in the page does per-item work that grows with the data, such as `innerHTML +=` or layout reads in a loop.
+
+### Performance
+
+Every run has a `performance` section:
+- `loads`: `DOMContentLoaded` and `load` time per document generation.
+- `calls`: script and forced-layout time of each page-function call, measured inside the page, plus the host round trip.
+- `steps`: wall time of each top-level step, including simulated server delays.
+- `stalls`: times the page's main thread was busy for 50 ms or more, with what was running.
+
+Calls and stalls at or above `--slow-ms` (default 300) give `run.slowCall` / `run.mainThreadStall`. A `DOMContentLoaded` over a second gives `run.slowLoad`.
+
+These are **emulator timings**: Playwright WebKit on this machine, a modern engine. 1C's V8WebKit is older and usually slower. Use the numbers to compare data sizes and page versions, and to find where the page hangs, not as the time a user will see in 1C.
+
 ### Reactions
 
 `onDocumentComplete` runs for every document generation. `onClick.<action>` runs when OnClick delivers a handled action (`"*"` matches any action). `delayMs` simulates a server round trip. Reactions run one at a time, like BSL client code. In `onClick` reaction steps, the strings `"$action"`, `"$payload"` and `"$href"` are replaced with the event's values.
@@ -104,7 +137,7 @@ Reactions run with the values current at the time they run.
   - `load-document`, `replace-document`, `domcontentloaded` and `load` (reported by the page itself, in page order), `document-ready`, `DocumentComplete` (`timing`, `source`: measured | assumed, `loadAlreadyFired`)
   - `click` (`kind`: `pointer` | `keyboard` | `script`, `nested`, `delivered`, `handled`, `action`, `payload`) and `OnClick` (`standardProcessing`)
   - `reaction-start` / `reaction-end`, `call` (`outcome`: `ok` | `missing-function` | `page-exception` | `host-error`)
-  - `getElementById`, `set`, `focus`, `snapshot`, `navigation`, `step`
+  - `getElementById`, `set`, `focus`, `snapshot`, `navigation`, `step`, `stall`
 
 Issues the host adds:
 
@@ -119,13 +152,22 @@ Issues the host adds:
 | `run.unhandledAction` | warning | OnClick got an action the host doesn't handle, so navigation went ahead. |
 | `run.hostMissingNode` | warning | The host looked up or wrote a node that doesn't exist. |
 | `run.navigatedAway` | warning | A link navigated the field away from the document. |
+| `run.slowCall` | warning | A page-function call took `--slow-ms` or more (script + layout). |
+| `run.mainThreadStall` | warning | The page's main thread was busy for `--slow-ms` or more. |
+| `run.slowLoad` | warning | A document took over a second to reach `DOMContentLoaded`. |
+| `run.superlinear` | warning | (sweep) Time per item grew more than 2× across the sweep. |
 | `run.focusNotApplied` | warning | A `focus` or `press … on` target couldn't take focus. |
 | `run.staleReaction` | info | A reaction from an older document generation ran after replacement. The page must ignore it. |
 
 ## Example
 
-[`fixtures/host/bridge.scenario.json`](../fixtures/host/bridge.scenario.json) exercises the round trip on [`fixtures/host/bridge.html`](../fixtures/host/bridge.html). Both ship with the package, in its `fixtures/host/` folder. In a clone:
+The examples ship with the package, in its `fixtures/host/` folder. In a clone:
 
 ```
+# Bridge round trip. The missing-function and missing-node issues are deliberate checks.
 node dist/cli.js run fixtures/host/bridge.html --scenario fixtures/host/bridge.scenario.json --format text
+# Expected failure: an action the handler doesn't recognise loses the document in 8.3.27 (run.documentLost).
+node dist/cli.js run fixtures/host/bridge.html --scenario fixtures/host/unhandled-link.scenario.json --format text
 ```
+
+[`fixtures/host/rows.mjs`](../fixtures/host/rows.mjs) is an example test-data module.
