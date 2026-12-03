@@ -37,6 +37,17 @@ describe("mcp server", { timeout: 60_000 }, () => {
     return { ...r, json: () => JSON.parse(r.content[0]!.text!) };
   };
 
+  it("sends instructions whose first 512 characters stand alone", () => {
+    const text = client.getInstructions() ?? "";
+    const end = text.indexOf("\n\n");
+    assert.ok(end > 0 && end <= 512, `first paragraph is ${end} characters`);
+    const head = text.slice(0, end);
+    assert.match(head, /HTML Document Field/);
+    assert.match(head, /get_rules/);
+    assert.match(head, /lint_html/);
+    assert.match(head, /localStorage/);
+  });
+
   it("lists the tools", async () => {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(), ["get_rules", "lint_html", "list_profiles", "preview_page", "run_page", "show_profile"]);

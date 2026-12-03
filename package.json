@@ -43,6 +43,7 @@
     "profiles",
     "AGENTS.md",
     "docs",
+    "integrations",
     "probe",
     "skills",
     "fixtures"

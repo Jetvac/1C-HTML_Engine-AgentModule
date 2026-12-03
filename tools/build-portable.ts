@@ -61,7 +61,7 @@ await build({
 console.log(`app/onec-html.mjs ${mb(statSync(join(app, "onec-html.mjs")).size)}`);
 
 step("Copying data files");
-for (const item of ["catalog", "profiles", "AGENTS.md", "README.md", "docs", "probe", "skills", "fixtures"]) {
+for (const item of ["catalog", "profiles", "AGENTS.md", "README.md", "docs", "integrations", "probe", "skills", "fixtures"]) {
   cpSync(join(root, item), join(app, item), { recursive: true });
 }
 writeFileSync(
@@ -147,6 +147,8 @@ MCP server for an agent (use the full path of this folder):
   Claude Code:  claude mcp add onec-html -- "<this folder>${process.platform === "win32" ? "\\" : "/"}${bin.replace("./", "")}" mcp
   JSON config:  { "mcpServers": { "onec-html": { "command": "<full path to ${bin.replace("./", "")}>", "args": ["mcp"] } } }
 
-Claude skill: copy app/skills/1c-html to your skills folder.
+Other agents (Codex, Cursor, VS Code, Windsurf/Devin): app/docs/agents.md.
+Rules for your 1C project: app/integrations/ (AGENTS.md section, Cursor rule).
+Skill: copy app/skills/1c-html to .claude/skills/ or .agents/skills/.
 `;
 }

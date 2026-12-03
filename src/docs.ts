@@ -144,6 +144,25 @@ export interface DocsResult {
   orphaned: string[];
 }
 
+/** Section for the AGENTS.md of a 1C project; the Cursor rule is generated from it. */
+export const AGENTS_SECTION = join("integrations", "AGENTS-section.md");
+export const CURSOR_RULE = join("integrations", "cursor", "1c-html.mdc");
+
+/** Cursor project rule (.cursor/rules/*.mdc): attached to matching files, or pulled in by its description. */
+export function renderCursorRule(section: string): string {
+  return [
+    "---",
+    "description: Rules and checks for HTML, CSS and JS shown in the 1C:Enterprise HTML Document Field (Поле HTML-документа), including HTML built in BSL modules or kept in templates (макеты)",
+    "globs: **/*.html, **/*.htm, **/*.bsl",
+    "alwaysApply: false",
+    "---",
+    "",
+    `<!-- Generated from ${AGENTS_SECTION.replace(/\\/g, "/")} by onec-html docs build; edit that file instead. -->`,
+    "",
+    section,
+  ].join("\n");
+}
+
 /** Generate all docs. With write=false nothing is written: use it to check that docs are current. */
 export function buildDocs(options: { write: boolean; root?: string } = { write: true }): DocsResult {
   const root = options.root ?? packageRoot;
@@ -160,6 +179,9 @@ export function buildDocs(options: { write: boolean; root?: string } = { write: 
     const toRoot = "../".repeat(rel.split(/[\\/]/).length - 1);
     if (existsSync(path)) outputs.set(rel, fillStatusBlocks(readFileSync(path, "utf8").replace(/\r\n/g, "\n"), byId, catalog, toRoot));
   }
+
+  const section = join(root, AGENTS_SECTION);
+  if (existsSync(section)) outputs.set(CURSOR_RULE, renderCursorRule(readFileSync(section, "utf8").replace(/\r\n/g, "\n")));
 
   const changed: string[] = [];
   for (const [rel, text] of outputs) {

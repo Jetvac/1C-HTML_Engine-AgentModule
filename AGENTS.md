@@ -139,7 +139,7 @@ Value conversion (measured):
 
 ## 5. Workflow
 
-**Running the tool.** Without a clone: `npx -y github:Jetvac/1C-HTML_Engine-AgentModule <command>` (written as `onec-html <command>` below). In a clone, run `npm install` once, then `node dist/cli.js <command>`. With the portable build (no Node.js; see README), run `onec-html.exe <command>` from its folder; WebKit is already included. If the `onec-html` MCP server is connected, use its tools (`lint_html`, `run_page`, `show_profile`) instead. They take the same options and return the same JSON.
+**Running the tool.** Without a clone: `npx -y github:Jetvac/1C-HTML_Engine-AgentModule <command>` (written as `onec-html <command>` below). In a clone, run `npm install` once, then `node dist/cli.js <command>`. With the portable build (no Node.js; see README), run `onec-html.exe <command>` from its folder; WebKit is already included. If the `onec-html` MCP server is connected, use its tools (`lint_html`, `run_page`, `show_profile`) instead. They take the same options and return the same JSON. To set up the server and rules for another agent (Codex, Cursor, VS Code, Windsurf/Devin) in a 1C project, see [docs/agents.md](docs/agents.md).
 
 1. Read the target profile (§1).
 2. Write HTML/CSS/JS following §3–4.

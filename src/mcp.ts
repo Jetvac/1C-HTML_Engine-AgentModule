@@ -28,14 +28,22 @@ function source(args: { html?: string; path?: string }): { text: string; file: s
   throw new Error("Pass html (the page text) or path (a file).");
 }
 
+export const SERVER_INSTRUCTIONS =
+  "Use these tools whenever HTML, CSS or JS will be shown in the 1C:Enterprise HTML Document Field " +
+  "(Поле HTML-документа: an old embedded WebKit with a BSL bridge), including HTML built as strings in BSL " +
+  "modules or kept in templates (макеты). Call get_rules before writing such a page, then lint_html every page " +
+  "and fix every error. Key limits: no fetch, localStorage, sessionStorage, ?., ??, modules, flex gap, <dialog> " +
+  "or type=date.\n\n" +
+  "run_page loads the page in an emulator with a mock 1C host (scenarios, test data, size sweeps, timings); its " +
+  "results are SIMULATED, and only a run in real 1C is measured. preview_page opens a visible window for the user. " +
+  "show_profile lists what works in each platform build.";
+
 export function createServer(): McpServer {
   const server = new McpServer(
     { name: "onec-html", version: VERSION },
     {
-      instructions:
-        "Tools for HTML that runs inside the 1C:Enterprise HTML Document Field (an old embedded WebKit with a BSL bridge). " +
-        "Call get_rules once before writing a page. Then lint_html every page you write, and fix every error. " +
-        "Use run_page to load the page in an emulator. run_page results are SIMULATED; only a run in real 1C is measured.",
+      // Some clients (Codex) show only the start: the first 512 characters must stand alone.
+      instructions: SERVER_INSTRUCTIONS,
     },
   );
 

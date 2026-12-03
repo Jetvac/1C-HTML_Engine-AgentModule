@@ -14,7 +14,9 @@ Give your agent a link to this repository. It should start with [AGENTS.md](AGEN
 | [docs/scenarios.md](docs/scenarios.md) | Mock 1C host scenario format |
 | [docs/probe.md](docs/probe.md) | Measuring a real 1C client with the probe |
 | [probe/](probe/) | Probe page and 1C form module |
-| [skills/1c-html/SKILL.md](skills/1c-html/SKILL.md) | Claude Code skill wrapper |
+| [docs/agents.md](docs/agents.md) | Setting up Claude Code, Codex, Cursor, VS Code, Windsurf/Devin |
+| [integrations/](integrations/) | Rule files for your 1C project: `AGENTS.md` section, Cursor rule |
+| [skills/1c-html/SKILL.md](skills/1c-html/SKILL.md) | Skill (Claude Code, Codex) |
 | [src/](src/) | `onec-html` CLI, linter and emulator |
 | [fixtures/](fixtures/) | Test pages |
 | [PLAN.md](PLAN.md) | Roadmap |
@@ -79,6 +81,8 @@ This writes measured profiles to `profiles/`. The default profile, `win-x86-8.3.
 
 ## Using it from an agent
 
+Setup for each client (Claude Code, Codex, Cursor, VS Code, Windsurf/Devin), the rule files for your 1C project and Windows notes: [docs/agents.md](docs/agents.md).
+
 **MCP server.** `onec-html mcp` serves these tools on stdio:
 - `get_rules`, `lint_html`
 - `run_page`: inline screenshot, test data and size sweeps, performance timings
@@ -91,7 +95,9 @@ claude mcp add onec-html -- npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp
 
 Other clients take the same command (`npx -y github:Jetvac/1C-HTML_Engine-AgentModule mcp`). For `run_page`, install WebKit once with `npx -y github:Jetvac/1C-HTML_Engine-AgentModule install-browser`. With the [portable build](#without-nodejs-portable-build), the command is the full path to `onec-html.exe` with the argument `mcp`, and WebKit is already included.
 
-**Claude Code skill.** Copy [skills/1c-html/](skills/1c-html/) into `.claude/skills/` of your project (or `~/.claude/skills/`). The skill tells the agent when and how to use the tools above.
+**Rules in your 1C project.** Paste [integrations/AGENTS-section.md](integrations/AGENTS-section.md) into the project's `AGENTS.md` (Codex, Cursor, Devin and others read it), or copy [integrations/cursor/1c-html.mdc](integrations/cursor/1c-html.mdc) to `.cursor/rules/`.
+
+**Skill.** Copy [skills/1c-html/](skills/1c-html/) to `.claude/skills/` (Claude Code) or `.agents/skills/` (Codex) in your project. The skill tells the agent when and how to use the tools above.
 
 **Without either.** Point the agent at [AGENTS.md](AGENTS.md) and let it run the CLI.
 
