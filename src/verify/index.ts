@@ -324,21 +324,21 @@ export function buildReport(
   },
 ): VerifyReport {
   const issues: VerifyIssue[] = [];
-  const add = (id: string, severity: VerifyIssue["severity"], message: string) => issues.push({ id, severity, message });
+  const add = (id: string, severity: VerifyIssue["severity"], message: string) => {
+    if (!issues.some((i) => i.id === id && i.message === message)) issues.push({ id, severity, message });
+  };
   // e1c:// hrefs carry the local infobase path.
   const trace = raw.trace.map((e) => (typeof e.href === "string" ? { ...e, href: scrubHref(e.href) } : e));
-  const loads = trace.filter((e) => e.type === "load-document");
-  const htmlOf = (generation: number) => {
-    const l = loads.find((x) => x.generation === generation);
-    return l && ctx.documents ? ctx.documents[String(l.doc)] : undefined;
-  };
-  const sameAsPrevious = (g: number) => g > 1 && htmlOf(g) !== undefined && htmlOf(g) === htmlOf(g - 1);
-  // Measured: setting the field to the string it already holds doesn't reload anything.
-  for (const l of loads) {
-    const g = Number(l.generation);
-    if (sameAsPrevious(g) && !trace.some((e) => e.type === "DocumentComplete" && e.generation === g))
-      add("verify.sameHtmlNoReload", "error", `Generation ${g} set the field to the same HTML string it already had. 1C kept the current document (and its state) and didn't fire ДокументСформирован. Change the HTML (e.g. a version comment) when you need a fresh document.`);
-  }
+  // A load entry carries the generation it was assigned for; the generation of other entries is the
+  // document that was in the field at the time (it changes when ДокументСформирован fires).
+  const loads = trace.filter((e) => e.type === "load-document" && !e.skipped);
+  // Measured: setting the field to the string it already holds doesn't reload anything (the form doesn't wait for it).
+  for (const l of trace.filter((e) => e.type === "load-document" && e.skipped === "same-html"))
+    add(
+      "run.sameHtmlNoReload",
+      "warning",
+      `${l.doc === "main" ? "The page" : "A replaceDocument step"} set the field to the HTML string it already had (generation ${String(l.generation)}). 1C kept the current document (and its state) and didn't fire ДокументСформирован. Change the string (e.g. a version comment) when you need a fresh document.`,
+    );
   const pages = raw.pages ?? [];
   const last = [...pages].reverse().find((p) => p.report)?.report ?? null;
 
@@ -391,7 +391,14 @@ export function buildReport(
         add("verify.stepSkipped", "info", `${String(e.kind)} skipped: ${String(e.reason)}.`);
         break;
       case "document-complete-timeout":
-        if (!sameAsPrevious(Number(e.generation))) add("verify.noDocumentComplete", "error", `ДокументСформирован didn't fire within 15 s of loading generation ${e.generation}.`);
+        add("verify.noDocumentComplete", "error", `ДокументСформирован didn't fire within 15 s of loading generation ${e.generation}.`);
+        break;
+      case "before-replace":
+        add(
+          "run.callBeforeReplace",
+          "warning",
+          `${String(e.source)}: ${e.kind === "call" ? `call ${String(e.name)}` : `${String(e.kind)} ${String(e.name)}`} ran on the old document (generation ${e.generation}). The replacement assigned earlier in the same handler (generation ${String(e.pending)}) loads only after the handler returns. Do this in ДокументСформирован of the new document instead.`,
+        );
         break;
       case "stale-reaction":
         add("run.staleReaction", "info", `${String(e.source)} came from generation ${String(e.fromGeneration)} and ran after the document was replaced.`);
@@ -523,7 +530,9 @@ function describeVerify(e: Record<string, unknown>): string {
     case "reaction-start":
       return `reaction ${e.label}`;
     case "load-document":
-      return `load document (${e.chars} chars)`;
+      return e.skipped === "same-html" ? `set the same HTML again (${e.chars} chars): no reload` : `load document g${e.generation} (${e.chars} chars)`;
+    case "before-replace":
+      return `${e.kind} ${e.name} reached the old document (g${e.pending} loads after the handler)`;
     case "document-lost":
       return `document lost (field navigated to ${e.href})`;
     case "screenshot":

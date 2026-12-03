@@ -579,7 +579,8 @@ export class MockHost {
         } else await page.keyboard.press(s.press);
         break;
       case "type":
-        await page.locator(s.into).pressSequentially(s.type);
+        if (s.into) await page.locator(s.into).pressSequentially(s.type);
+        else await page.keyboard.type(s.type); // the focused element, caret kept
         break;
       case "fill":
         await page.locator(s.into).fill(s.fill);
@@ -634,7 +635,9 @@ export class MockHost {
         break;
       case "replaceDocument": {
         const html = s.replaceDocument.file ? readFileSync(s.replaceDocument.file, "utf8") : s.replaceDocument.html;
-        if (this.inReaction && this.config.replaceTiming === "after-handler") {
+        // The same string again is a no-op at once (sameHtml), so there's nothing to defer.
+        const same = this.opts.mode !== "url" && html !== undefined && html === this.fieldHtml && this.config.sameHtml === "no-reload";
+        if (this.inReaction && this.config.replaceTiming === "after-handler" && !same) {
           this.deferredReplace = { html };
           this.record("replace-deferred", { until: "the handler returns" });
           result = { deferred: true };

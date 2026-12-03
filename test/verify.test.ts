@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { loadProfile, packageRoot } from "../src/data.js";
@@ -90,8 +90,10 @@ describe("verify: report from a real 1C run (8.3.27 thin client)", () => {
     assert.equal(r.platform.version, "8.3.27.1508");
     assert.ok(ids.includes("run.callMissingFunction"), ids.join());
     assert.ok(ids.includes("run.hostMissingNode"), ids.join());
-    // The demo replaces the page with the same file: in 1C that reloads nothing.
-    assert.ok(ids.includes("verify.sameHtmlNoReload"), ids.join());
+    // The demo replaces the page with the same file: in 1C that reloads nothing, and the form doesn't wait for it.
+    assert.ok(ids.includes("run.sameHtmlNoReload"), ids.join());
+    assert.ok(!ids.includes("verify.noDocumentComplete"), ids.join());
+    assert.equal(r.host.generations, 1);
     const echo = r.host.trace.filter((e) => e.type === "call" && e.name === "app.echo").map((e) => e.value);
     assert.deepEqual(echo, ["undefined", "number:0"]);
     assert.equal(r.document?.compatMode, "BackCompat");
@@ -121,5 +123,48 @@ describe("verify: processor", () => {
     assert.equal(call?.value, "got 1");
     assert.deepEqual(r.console.map((c) => c.text), ["hi"]);
     assert.ok(r.issues.some((i) => i.id === "verify.loadedAsUrl"), JSON.stringify(r.issues));
+  });
+
+  it("attributes a call right after a replacement in a handler to the old document", { skip: !(process.env.ONEC_HTML_VERIFY_1C === "1" && findPlatform()), timeout: 180_000 }, async () => {
+    const page = (n: number) => `<html><body><a href="#" id="go" data-action="go">go</a><script>window.app={v:function(){return "${n}";}};</script></body></html>`;
+    const r = await verifyPage({
+      html: page(1),
+      profile: loadProfile(),
+      scenario: {
+        onDocumentComplete: { steps: [{ call: "app.v" }] },
+        onClick: { go: { steps: [{ replaceDocument: { html: page(2) } }, { call: "app.v" }] } },
+        steps: [{ click: "#go" }, { call: "app.v" }, { replaceDocument: { html: page(2) } }],
+      },
+    });
+    const calls = r.host.trace.filter((e) => e.type === "call").map((e) => [e.generation, e.value]);
+    assert.deepEqual(calls, [[1, "1"], [1, "1"], [2, "2"], [2, "2"]]);
+    const ids = r.issues.map((i) => i.id);
+    for (const id of ["run.callBeforeReplace", "run.sameHtmlNoReload"]) assert.ok(ids.includes(id), ids.join());
+    for (const id of ["run.staleReaction", "verify.noDocumentComplete"]) assert.ok(!ids.includes(id), ids.join());
+    assert.ok(r.durationMs < 60_000);
+  });
+});
+
+describe("verify: page script (webkit)", () => {
+  it("types key by key at the caret, one input event per key", async (t) => {
+    const { webkit } = await import("playwright");
+    if (!existsSync(webkit.executablePath())) return t.skip("WebKit not installed");
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(instrument('<html><body><input id="f" value="ABC" maxlength="5"><script>var n = 0; f.addEventListener("input", function () { n++; }); f.addEventListener("keydown", function (e) { if (e.key === "x") e.preventDefault(); });</script></body></html>', script));
+      const typed = await page.evaluate(() => {
+        const w = window as unknown as { onecVerify: { act(k: string, s: string, v: string): string }; n: number };
+        const f = document.getElementById("f") as HTMLInputElement;
+        f.focus();
+        f.setSelectionRange(1, 1);
+        const outcome = w.onecVerify.act("type", "", "1x23");
+        return { outcome, value: f.value, inputs: w.n, caret: f.selectionStart };
+      });
+      // "x" is cancelled by the page; maxlength stops the third digit.
+      assert.deepEqual(typed, { outcome: "ok", value: "A12BC", inputs: 2, caret: 3 });
+    } finally {
+      await browser.close();
+    }
   });
 });

@@ -69,7 +69,23 @@
     var ev;
     try { ev = new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true }); }
     catch (e) { ev = document.createEvent("Events"); ev.initEvent(type, true, true); ev.key = name; }
-    el.dispatchEvent(ev);
+    return el.dispatchEvent(ev); // false when a listener called preventDefault()
+  };
+
+  var typeChar = function (el, ch) {
+    var down = key(el, "keydown", ch);
+    var press = down && key(el, "keypress", ch);
+    if (press && "value" in el) {
+      var v = String(el.value || ""), start = v.length, end = v.length;
+      try { if (typeof el.selectionStart === "number") { start = el.selectionStart; end = el.selectionEnd; } } catch (e) { /* no selection API for this type */ }
+      var max = el.maxLength;
+      if (!(max >= 0 && v.length - (end - start) >= max)) {
+        el.value = v.slice(0, start) + ch + v.slice(end);
+        try { el.setSelectionRange(start + 1, start + 1); } catch (e) { /* ignore */ }
+        fire(el, "input");
+      }
+    }
+    key(el, "keyup", ch);
   };
 
   function metrics() {
@@ -112,10 +128,15 @@
             ev.initMouseEvent("click", true, true, w, 1, 0, 0, 0, 0, false, false, false, false, 0, null);
             el.dispatchEvent(ev); break;
           case "focus": el.focus(); break;
-          case "fill": case "type":
+          case "fill":
             if (el.focus) el.focus();
-            el.value = kind === "type" ? String(el.value || "") + value : value;
+            el.value = value;
             fire(el, "input"); fire(el, "change"); break;
+          case "type":
+            // Like a keyboard: key by key at the caret (replacing a selection), one input event per key.
+            if (document.activeElement !== el && el.focus) el.focus();
+            for (var i = 0; i < value.length; i++) typeChar(el, value.charAt(i));
+            break;
           case "scroll":
             var p = JSON.parse(value || "{}");
             if (p.top !== undefined) el.scrollTop = p.top;

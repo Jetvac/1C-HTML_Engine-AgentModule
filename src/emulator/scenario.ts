@@ -78,7 +78,8 @@ export type StepAction =
   | { press: string; on?: string }
   | { keyDown: string; on?: string }
   | { keyUp: string }
-  | { type: string; into: string }
+  /** into: "" or omitted types into the focused element, keeping its caret. */
+  | { type: string; into?: string }
   | { fill: string; into: string }
   | { scroll: string; top?: number; left?: number }
   | { focus: string }

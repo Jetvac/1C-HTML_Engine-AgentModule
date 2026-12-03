@@ -12,7 +12,7 @@
   },
   "trace": [
     {
-      "t": 1249,
+      "t": 1248,
       "generation": 0,
       "type": "calibration",
       "ok": true,
@@ -24,14 +24,14 @@
       "fieldHeight": 30
     },
     {
-      "t": 1249,
+      "t": 1248,
       "generation": 1,
       "type": "load-document",
-      "chars": 8276,
+      "chars": 9435,
       "doc": "main"
     },
     {
-      "t": 1282,
+      "t": 1280,
       "generation": 1,
       "type": "DocumentComplete"
     },
@@ -84,7 +84,7 @@
       "step": "{\"call\":\"app.echo\",\"args\":[{\"$undefined\":true}]}"
     },
     {
-      "t": 1297,
+      "t": 1296,
       "generation": 1,
       "type": "call",
       "name": "app.echo",
@@ -98,7 +98,7 @@
       "value": "undefined"
     },
     {
-      "t": 1297,
+      "t": 1296,
       "generation": 1,
       "type": "step",
       "source": "steps",
@@ -128,7 +128,7 @@
       "step": "{\"call\":\"app.missing\"}"
     },
     {
-      "t": 1302,
+      "t": 1301,
       "generation": 1,
       "type": "call",
       "name": "app.missing",
@@ -136,7 +136,7 @@
       "outcome": "missing-function"
     },
     {
-      "t": 1302,
+      "t": 1301,
       "generation": 1,
       "type": "step",
       "source": "steps",
@@ -256,7 +256,7 @@
       "step": "delayMs 30"
     },
     {
-      "t": 1448,
+      "t": 1447,
       "generation": 1,
       "type": "step",
       "source": "onClick save",
@@ -278,74 +278,68 @@
       "type": "step",
       "source": "onClick save",
       "kind": "replaceDocument",
-      "step": "{\"replaceDocument\":{\"file\":\"D:\\\\GitProjects\\\\1C-HTML_Engine-AgentModule\\\\fixtures\\\\host\\\\bridge.html\"}}"
+      "step": "{\"replaceDocument\":{\"file\":\"<repo>\\\\fixtures\\\\host\\\\bridge.html\"}}"
     },
     {
-      "t": 1458,
-      "generation": 2,
+      "t": 1451,
+      "generation": 1,
       "type": "load-document",
-      "chars": 8276,
-      "doc": "d1"
+      "chars": 9435,
+      "doc": "d1",
+      "skipped": "same-html"
     },
     {
-      "t": 1458,
-      "generation": 2,
+      "t": 1451,
+      "generation": 1,
       "type": "step",
       "source": "onClick save",
       "kind": "call",
       "step": "{\"call\":\"app.focusQty\"}"
     },
     {
-      "t": 1458,
-      "generation": 2,
-      "type": "stale-reaction",
-      "source": "onClick save",
-      "fromGeneration": 1
-    },
-    {
-      "t": 1461,
-      "generation": 2,
+      "t": 1457,
+      "generation": 1,
       "type": "call",
       "name": "app.focusQty",
       "args": [],
       "outcome": "ok",
-      "hostMs": 1,
+      "hostMs": 2,
       "resultType": "Строка",
       "primitive": true,
       "value": "{\"id\":\"42\",\"name\":\"Тест «кавычки» & co\"}"
     },
     {
-      "t": 1461,
-      "generation": 2,
+      "t": 1458,
+      "generation": 1,
       "type": "reaction-end",
       "label": "onClick save"
     },
     {
-      "t": 1461,
-      "generation": 2,
+      "t": 1458,
+      "generation": 1,
       "type": "step",
       "source": "steps",
       "kind": "getElementById",
       "step": "{\"getElementById\":\"nope\"}"
     },
     {
-      "t": 1463,
-      "generation": 2,
+      "t": 1459,
+      "generation": 1,
       "type": "host-dom",
       "id": "nope",
       "found": false
     },
     {
-      "t": 1463,
-      "generation": 2,
+      "t": 1459,
+      "generation": 1,
       "type": "step",
       "source": "steps",
       "kind": "page",
       "step": "{\"click\":\"#save\"}"
     },
     {
-      "t": 1469,
-      "generation": 2,
+      "t": 1468,
+      "generation": 1,
       "type": "OnClick",
       "href": "e1c://filev/<infobase>",
       "anchorId": "save",
@@ -359,38 +353,38 @@
       "standardProcessing": false
     },
     {
-      "t": 1469,
-      "generation": 2,
+      "t": 1468,
+      "generation": 1,
       "type": "reaction-start",
       "label": "onClick save"
     },
     {
-      "t": 1469,
-      "generation": 2,
+      "t": 1468,
+      "generation": 1,
       "type": "page-action",
       "action": "click",
       "selector": "#save",
       "outcome": "ok"
     },
     {
-      "t": 1469,
-      "generation": 2,
+      "t": 1468,
+      "generation": 1,
       "type": "step",
       "source": "onClick save",
       "kind": "wait",
       "step": "delayMs 30"
     },
     {
-      "t": 1654,
-      "generation": 2,
+      "t": 1647,
+      "generation": 1,
       "type": "step",
       "source": "onClick save",
       "kind": "setProperty",
       "step": "{\"setValue\":{\"id\":\"qty\",\"value\":\"$payload\"}}"
     },
     {
-      "t": 1656,
-      "generation": 2,
+      "t": 1652,
+      "generation": 1,
       "type": "host-dom",
       "id": "qty",
       "property": "value",
@@ -398,38 +392,32 @@
       "readBack": "{\"id\":\"42\",\"name\":\"Тест «кавычки» & co\"}"
     },
     {
-      "t": 1656,
-      "generation": 2,
+      "t": 1652,
+      "generation": 1,
       "type": "step",
       "source": "onClick save",
       "kind": "replaceDocument",
-      "step": "{\"replaceDocument\":{\"file\":\"D:\\\\GitProjects\\\\1C-HTML_Engine-AgentModule\\\\fixtures\\\\host\\\\bridge.html\"}}"
+      "step": "{\"replaceDocument\":{\"file\":\"<repo>\\\\fixtures\\\\host\\\\bridge.html\"}}"
     },
     {
-      "t": 1661,
-      "generation": 3,
+      "t": 1652,
+      "generation": 1,
       "type": "load-document",
-      "chars": 8276,
-      "doc": "d1"
+      "chars": 9435,
+      "doc": "d1",
+      "skipped": "same-html"
     },
     {
-      "t": 1661,
-      "generation": 3,
+      "t": 1652,
+      "generation": 1,
       "type": "step",
       "source": "onClick save",
       "kind": "call",
       "step": "{\"call\":\"app.focusQty\"}"
     },
     {
-      "t": 1661,
-      "generation": 3,
-      "type": "stale-reaction",
-      "source": "onClick save",
-      "fromGeneration": 2
-    },
-    {
-      "t": 1664,
-      "generation": 3,
+      "t": 1655,
+      "generation": 1,
       "type": "call",
       "name": "app.focusQty",
       "args": [],
@@ -440,29 +428,29 @@
       "value": "{\"id\":\"42\",\"name\":\"Тест «кавычки» & co\"}"
     },
     {
-      "t": 1664,
-      "generation": 3,
+      "t": 1655,
+      "generation": 1,
       "type": "reaction-end",
       "label": "onClick save"
     },
     {
-      "t": 1664,
-      "generation": 3,
+      "t": 1655,
+      "generation": 1,
       "type": "step",
       "source": "steps",
       "kind": "snapshot",
       "step": "{\"snapshot\":\"after save\"}"
     },
     {
-      "t": 1669,
-      "generation": 3,
+      "t": 1660,
+      "generation": 1,
       "type": "snapshot",
       "label": "after save",
       "state": "{\"found\":true,\"text\":\" opened Сохранить [>] Открыть ? auto var renders = 0; window.app = { render: function (json) { var data = JSON.parse(json); var list = document.getElementById(\\\"list\\\"); list.textContent = \\\"\\\"; for (var i = 0; i < data.items.length; i++) { var div = document.createElement(\\\"div\\\"); div.textContent = data\",\"activeElement\":\"#qty\"}"
     },
     {
-      "t": 1669,
-      "generation": 3,
+      "t": 1660,
+      "generation": 1,
       "type": "reaction-end",
       "label": "steps"
     }
@@ -489,7 +477,7 @@
           "userAgent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/605.1 (KHTML, like Gecko) V8WebKit",
           "timing": {
             "domContentLoadedMs": 10,
-            "loadMs": 66
+            "loadMs": 67
           }
         },
         "errors": [],
@@ -499,83 +487,7 @@
         "documentComplete": [
           {
             "generation": 1,
-            "t": 24,
-            "afterDomContentLoaded": true,
-            "loadAlreadyFired": false
-          }
-        ]
-      }
-    },
-    {
-      "generation": 2,
-      "report": {
-        "document": {
-          "compatMode": "BackCompat",
-          "doctype": "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\">",
-          "title": "bridge fixture",
-          "viewport": {
-            "innerWidth": 639,
-            "innerHeight": 760,
-            "devicePixelRatio": 1.25
-          },
-          "scrollingElement": "body",
-          "content": {
-            "scrollWidth": 639,
-            "scrollHeight": 760
-          },
-          "horizontalOverflow": false,
-          "userAgent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/605.1 (KHTML, like Gecko) V8WebKit",
-          "timing": {
-            "domContentLoadedMs": 10,
-            "loadMs": 66
-          }
-        },
-        "errors": [],
-        "console": [],
-        "resources": [],
-        "dialogs": [],
-        "documentComplete": [
-          {
-            "generation": 1,
-            "t": 24,
-            "afterDomContentLoaded": true,
-            "loadAlreadyFired": false
-          }
-        ]
-      }
-    },
-    {
-      "generation": 3,
-      "report": {
-        "document": {
-          "compatMode": "BackCompat",
-          "doctype": "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\">",
-          "title": "bridge fixture",
-          "viewport": {
-            "innerWidth": 639,
-            "innerHeight": 760,
-            "devicePixelRatio": 1.25
-          },
-          "scrollingElement": "body",
-          "content": {
-            "scrollWidth": 639,
-            "scrollHeight": 760
-          },
-          "horizontalOverflow": false,
-          "userAgent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/605.1 (KHTML, like Gecko) V8WebKit",
-          "timing": {
-            "domContentLoadedMs": 10,
-            "loadMs": 66
-          }
-        },
-        "errors": [],
-        "console": [],
-        "resources": [],
-        "dialogs": [],
-        "documentComplete": [
-          {
-            "generation": 1,
-            "t": 24,
+            "t": 25,
             "afterDomContentLoaded": true,
             "loadAlreadyFired": false
           }
